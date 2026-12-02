@@ -1050,20 +1050,60 @@ func prepareUploads(files []UploadFile, allowed []string) ([]preparedUpload, err
 	return prepared, nil
 }
 
-// uploadURLs matches every file to exactly one presigned URL.
-func uploadURLs(response any, files []preparedUpload, urlPath, urlsPath, nameField, urlField string) ([]string, error) {
+// uploadTarget keeps the issued headers paired with their presigned URL.
+type uploadTarget struct {
+	url     string
+	headers map[string]string
+}
+
+func uploadHeaders(value gjson.Result, size int64) (map[string]string, error) {
+	noHeaders := !value.Exists() || value.Type == gjson.Null
+	if noHeaders {
+		return nil, nil
+	}
+	if !value.IsObject() {
+		return nil, errors.New("Invalid upload headers")
+	}
+	headers := map[string]string{}
+	for name, entry := range value.Map() {
+		if entry.Type != gjson.String {
+			return nil, errors.New("Invalid upload headers")
+		}
+		if strings.EqualFold(name, "content-length") {
+			length, err := strconv.ParseInt(entry.Str, 10, 64)
+			invalidLength := err != nil || length != size
+			if invalidLength {
+				return nil, errors.New("Invalid upload headers")
+			}
+		}
+		headers[name] = entry.Str
+	}
+	return headers, nil
+}
+
+// uploadURLs matches every file to exactly one presigned URL and validates all
+// issued headers before any file is sent.
+func uploadURLs(response any, files []preparedUpload, urlPath, urlsPath, nameField, urlField, headersPath, headersField string) ([]uploadTarget, error) {
 	if urlPath != "" {
 		url := lookup(response, urlPath)
 		if len(files) != 1 || url.Type != gjson.String {
 			return nil, errors.New("sdk: invalid presigned upload URL")
 		}
-		return []string{url.Str}, nil
+		var headers map[string]string
+		if headersPath != "" {
+			var err error
+			headers, err = uploadHeaders(lookup(response, headersPath), files[0].size)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return []uploadTarget{{url.Str, headers}}, nil
 	}
 	rows := lookup(response, urlsPath)
 	if !rows.IsArray() || len(rows.Array()) != len(files) {
 		return nil, errors.New("sdk: upload URL count or file names do not match")
 	}
-	byName := map[string]string{}
+	byName := map[string]gjson.Result{}
 	for _, row := range rows.Array() {
 		name := row.Get(nameField)
 		if name.Type != gjson.String {
@@ -1072,21 +1112,28 @@ func uploadURLs(response any, files []preparedUpload, urlPath, urlsPath, nameFie
 		if _, ok := byName[name.Str]; ok {
 			return nil, errors.New("sdk: duplicate upload URL name")
 		}
-		url := row.Get(urlField)
-		if url.Type != gjson.String {
+		if row.Get(urlField).Type != gjson.String {
 			return nil, errors.New("sdk: missing upload URL for a file")
 		}
-		byName[name.Str] = url.Str
+		byName[name.Str] = row
 	}
-	urls := make([]string, len(files))
+	targets := make([]uploadTarget, len(files))
 	for i, file := range files {
-		url, ok := byName[file.filename]
+		row, ok := byName[file.filename]
 		if !ok {
 			return nil, errors.New("sdk: missing upload URL for a file")
 		}
-		urls[i] = url
+		var headers map[string]string
+		if headersField != "" {
+			var err error
+			headers, err = uploadHeaders(row.Get(headersField), file.size)
+			if err != nil {
+				return nil, err
+			}
+		}
+		targets[i] = uploadTarget{row.Get(urlField).Str, headers}
 	}
-	return urls, nil
+	return targets, nil
 }
 
 // definiteConfirmFailure reports a confirm failure after which nothing was stored.
@@ -1099,19 +1146,20 @@ func definiteConfirmFailure(err error) bool {
 // execution (HTTP client or custom doer, timeout, retry policy and backoff), with
 // every API header removed, redirects rejected and the signed query string kept
 // out of errors.
-func putUpload(ctx context.Context, client *clientRef, file preparedUpload, target string, opts []option.RequestOption) error {
-	parsed, err := url.Parse(target)
+func putUpload(ctx context.Context, client *clientRef, file preparedUpload, target uploadTarget, opts []option.RequestOption) error {
+	parsed, err := url.Parse(target.url)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.User != nil {
 		return errors.New("sdk: invalid presigned URL")
 	}
 	var raw *http.Response
-	options := append(append(slices.Clone(client.options), opts...), option.WithMiddleware(storageRequest(file.contentType)), option.WithResponseInto(&raw))
-	cfg, err := requestconfig.NewRequestConfig(ctx, http.MethodPut, target, nil, nil, options...)
+	options := append(append(slices.Clone(client.options), opts...), option.WithMiddleware(storageRequest(file, target.headers)), option.WithResponseInto(&raw))
+	cfg, err := requestconfig.NewRequestConfig(ctx, http.MethodPut, target.url, nil, nil, options...)
 	if err != nil {
 		return err
 	}
 	if cfg.CustomHTTPDoer == nil && cfg.HTTPClient != nil {
 		noRedirect := *cfg.HTTPClient
+		noRedirect.Jar = nil
 		noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 		cfg.HTTPClient = &noRedirect
 	}
@@ -1140,16 +1188,48 @@ func putUpload(ctx context.Context, client *clientRef, file preparedUpload, targ
 	return nil
 }
 
-// storageRequest runs closest to the transport: storage receives only the
-// content headers, and storage error bodies are never parsed or retained.
-func storageRequest(contentType string) option.Middleware {
+func hasUploadHeader(headers map[string]string, name string) bool {
+	for key := range headers {
+		if strings.EqualFold(key, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// storageRequest runs closest to the transport on every attempt: storage receives
+// only the issued headers (or legacy content headers), never API client headers.
+func storageRequest(file preparedUpload, headers map[string]string) option.Middleware {
+	attempt := 0
 	return func(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
-		req.Header = http.Header{"Content-Type": []string{contentType}}
+		req.Header = http.Header{}
+		if headers == nil {
+			req.Header.Set("Content-Type", file.contentType)
+		} else {
+			for name, value := range headers {
+				req.Header[name] = []string{value}
+			}
+			if !hasUploadHeader(headers, "content-length") {
+				req.Header.Set("Content-Length", strconv.FormatInt(file.size, 10))
+			}
+			req.ContentLength = file.size
+			req.TransferEncoding = nil
+			if file.size == 0 {
+				_ = req.Body.Close()
+				req.Body = http.NoBody
+			}
+		}
 		res, err := next(req)
+		retriedPrecondition := res != nil && res.StatusCode == http.StatusPreconditionFailed && attempt > 0
+		completedRetry := retriedPrecondition && hasUploadHeader(headers, "if-none-match")
+		attempt++
 		if res != nil && res.StatusCode >= 300 && res.Body != nil {
 			_, _ = io.Copy(io.Discard, res.Body)
 			_ = res.Body.Close()
 			res.Body = io.NopCloser(strings.NewReader("{}"))
+		}
+		if completedRetry {
+			res.StatusCode = http.StatusOK
 		}
 		return res, err
 	}

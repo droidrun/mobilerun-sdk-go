@@ -219,7 +219,7 @@ func (m *AppManager) Upload(ctx context.Context, files []UploadFile, params mobi
 		}
 		return &UploadError{Cause: cause}
 	}
-	urls, err := uploadURLs(issued, prepared, "", "r2UploadUrls", "fileName", "r2UploadUrl")
+	urls, err := uploadURLs(issued, prepared, "", "r2UploadUrls", "fileName", "r2UploadUrl", "", "")
 	if err != nil {
 		return nil, cleanup(err)
 	}
@@ -2521,7 +2521,7 @@ func (m *AgentFileManager) Upload(ctx context.Context, file UploadFile, params m
 		}
 		return &UploadError{Cause: cause}
 	}
-	urls, err := uploadURLs(issued, prepared, "putUrl", "", "", "")
+	urls, err := uploadURLs(issued, prepared, "putUrl", "", "", "", "", "")
 	if err != nil {
 		return nil, cleanup(err)
 	}
