@@ -38,6 +38,8 @@ func NewWorkflowFlowStateService(opts ...option.RequestOption) (r WorkflowFlowSt
 
 // List the keys a routine has saved with `state.save`, with the metadata of each
 // key's newest version.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowStateService) List(ctx context.Context, flowID string, opts ...option.RequestOption) (res *WorkflowFlowStateListResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if flowID == "" {
@@ -51,6 +53,8 @@ func (r *WorkflowFlowStateService) List(ctx context.Context, flowID string, opts
 
 // Delete every version of one state key. The next `state.load` of the key reports
 // `found: false`. Deleting an unknown key succeeds.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowStateService) Delete(ctx context.Context, key string, body WorkflowFlowStateDeleteParams, opts ...option.RequestOption) (res *WorkflowFlowStateDeleteResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if body.FlowID == "" {
@@ -68,6 +72,8 @@ func (r *WorkflowFlowStateService) Delete(ctx context.Context, key string, body 
 
 // Return the retained versions of one state key, newest first, including each
 // saved value. An unknown key returns an empty list.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowStateService) ListVersions(ctx context.Context, key string, query WorkflowFlowStateListVersionsParams, opts ...option.RequestOption) (res *WorkflowFlowStateListVersionsResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if query.FlowID == "" {

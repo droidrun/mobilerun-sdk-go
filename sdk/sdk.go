@@ -10,6 +10,7 @@ import (
 
 	"github.com/droidrun/mobilerun-sdk-go/v6"
 	"github.com/droidrun/mobilerun-sdk-go/v6/option"
+	"github.com/droidrun/mobilerun-sdk-go/v6/packages/jsonl"
 	"github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination"
 	"github.com/droidrun/mobilerun-sdk-go/v6/shared"
 )
@@ -49,6 +50,7 @@ type WorkflowsNamespace struct {
 // other fields return object managers (or raw services without objects).
 type MobilerunSDK struct {
 	API          *mobilerun.Client
+	AI           *mobilerun.AIService
 	Apps         *AppManager
 	Credentials  *CredentialsNamespace
 	Devices      *DeviceManager
@@ -63,7 +65,9 @@ type MobilerunSDK struct {
 	Webhooks     *WebhookManager
 	Mailboxes    *MailboxManager
 	RoutineFiles *RoutineFileManager
-	Files        *AgentFileManager
+	Routines     *RoutineManager
+	Files        *FileObjectManager
+	Marketplace  *mobilerun.MarketplaceService
 	Agents       *AgentManager
 	Assistant    *mobilerun.AssistantService
 	Messages     *NumberMessageManager
@@ -78,6 +82,7 @@ func NewMobilerunSDK(opts ...option.RequestOption) *MobilerunSDK {
 	api := &raw
 	c := &clientRef{api: api, options: append(mobilerun.DefaultClientOptions(), opts...)}
 	s := &MobilerunSDK{API: api}
+	s.AI = &api.AI
 	s.Apps = newAppManager(c)
 	s.Credentials = &CredentialsNamespace{CredentialService: &api.Credentials, Packages: newCredentialPackageManager(c)}
 	s.Devices = newDeviceManager(c)
@@ -92,7 +97,9 @@ func NewMobilerunSDK(opts ...option.RequestOption) *MobilerunSDK {
 	s.Webhooks = newWebhookManager(c)
 	s.Mailboxes = newMailboxManager(c)
 	s.RoutineFiles = newRoutineFileManager(c)
-	s.Files = newAgentFileManager(c)
+	s.Routines = newRoutineManager(c)
+	s.Files = newFileObjectManager(c)
+	s.Marketplace = &api.Marketplace
 	s.Agents = newAgentManager(c)
 	s.Assistant = &api.Assistant
 	s.Messages = newNumberMessageManager(c)
@@ -193,7 +200,7 @@ func (m *AppManager) ListAutoPaging(ctx context.Context, params mobilerun.AppLis
 // does not own cleanup. Failures before confirmation clean up the pending upload
 // once, best-effort, and return an UploadError.
 func (m *AppManager) Upload(ctx context.Context, files []UploadFile, params mobilerun.AppNewSignedUploadURLParams, opts ...option.RequestOption) (*App, error) {
-	prepared, err := prepareUploads(files, []string{"application/vnd.android.package-archive", "application/octet-stream", "application/zip"})
+	prepared, err := prepareUploads(files, []string{"application/vnd.android.package-archive", "application/octet-stream", "application/zip", "application/x-itunes-ipa"})
 	if err != nil {
 		return nil, err
 	}
@@ -248,14 +255,16 @@ func (m *AppManager) Upload(ctx context.Context, files []UploadFile, params mobi
 // `Idempotent-Replayed: true`, and never creates a second version. An
 // Idempotency-Key is honoured for 7 days; after that it behaves like a fresh
 // request. A replay whose version was deleted is a 404; a replay whose version
-// already left the queued state is a 409 `idempotency_key_consumed`; a replay that
-// cannot get the version lock within 5 s is a 409
+// already left the queued state is a 409 `idempotency_key_consumed`; a request for
+// a version code that is already available is a 409 and leaves that version
+// unchanged; a replay that cannot get the version lock within 5 s is a 409
 // `idempotency_request_in_progress`. Every response produced by a replay,
 // including those 404/409 errors, carries `Idempotent-Replayed: true`. A same-key
 // request still in flight after a 5 s wait is a 409
-// `idempotency_request_in_progress` (retry after `Retry-After`). If signing fails,
-// nothing is persisted (with or without a key) and the same request, key included,
-// can be retried.
+// `idempotency_request_in_progress` (retry after `Retry-After`). With Files
+// enabled, every member requires measured sizeBytes (400 if missing). Returns
+// canonical uploads; legacy mints return r2UploadUrls. Files identities persist
+// across target failures so the same key can resume the same members.
 func (m *AppManager) NewSignedUploadURL(ctx context.Context, params mobilerun.AppNewSignedUploadURLParams, opts ...option.RequestOption) (*mobilerun.AppNewSignedUploadURLResponse, error) {
 	return m.c.api.Apps.NewSignedUploadURL(ctx, params, opts...)
 }
@@ -421,11 +430,13 @@ func (m *CredentialManager) PackageName() string { return m.packageName }
 type DeviceManager struct {
 	c *clientRef
 
+	IdleTimeout    *DeviceManagerIdleTimeout
 	NumberBindings *DeviceManagerNumberBindings
 }
 
 func newDeviceManager(c *clientRef) *DeviceManager {
 	m := &DeviceManager{c: c}
+	m.IdleTimeout = newDeviceManagerIdleTimeout(m)
 	m.NumberBindings = newDeviceManagerNumberBindings(m)
 	return m
 }
@@ -535,6 +546,43 @@ func (m *DeviceManager) Summary(ctx context.Context, params mobilerun.DeviceSumm
 	return m.c.api.Devices.Summary(ctx, params, opts...)
 }
 
+// DeviceManagerIdleTimeout groups the idle_timeout methods of a DeviceManager.
+type DeviceManagerIdleTimeout struct {
+	m *DeviceManager
+}
+
+func newDeviceManagerIdleTimeout(m *DeviceManager) *DeviceManagerIdleTimeout {
+	n := &DeviceManagerIdleTimeout{m: m}
+
+	return n
+}
+
+func (n *DeviceManagerIdleTimeout) String() string {
+	return objectString("DeviceManagerIdleTimeout", nil)
+}
+
+// Returns the workspace's idle timeout for pay-as-you-go devices that have no idle
+// setting of their own: `minutes` is `0` (auto-stop off), 5 to 240, or `null` when
+// the workspace has none and the platform default applies. `defaultMinutes` is the
+// platform default (`0` = none). A device's own setting always wins over the
+// workspace setting.
+func (n *DeviceManagerIdleTimeout) Get(ctx context.Context, opts ...option.RequestOption) (*mobilerun.DeviceIdleTimeoutGetResponse, error) {
+	m := n.m
+	return m.c.api.Devices.IdleTimeout.Get(ctx, opts...)
+}
+
+// Sets the idle timeout for all pay-as-you-go devices of the workspace that have
+// no idle setting of their own, including devices created later. `minutes` between
+// 5 and 240 sets a custom timeout; `0` turns auto-stop off for them; `null`
+// removes the workspace setting, so the platform default applies again. Other
+// values return 422. A device's own setting (PUT /devices/{deviceId}/idle-timeout)
+// always wins. Devices whose timer is on after the change start counting idleness
+// afresh, so none is stopped because of time idle before the change.
+func (n *DeviceManagerIdleTimeout) Update(ctx context.Context, params mobilerun.DeviceIdleTimeoutUpdateParams, opts ...option.RequestOption) (*mobilerun.DeviceIdleTimeoutUpdateResponse, error) {
+	m := n.m
+	return m.c.api.Devices.IdleTimeout.Update(ctx, params, opts...)
+}
+
 // DeviceManagerNumberBindings groups the number_bindings methods of a DeviceManager.
 type DeviceManagerNumberBindings struct {
 	m *DeviceManager
@@ -623,6 +671,14 @@ func (m *SavedScreenshotManager) ListAutoPaging(ctx context.Context, params mobi
 
 // DeviceID returns the bound Device ID.
 func (m *SavedScreenshotManager) DeviceID() string { return m.deviceID }
+
+// Captures a PNG and returns a confirmed File. Idempotency-Key is required. Size
+// and retention limits are enforced by the files service. Device or recording
+// deletion does not delete this File. A retry returns the same File. If an
+// unuploaded capture has changed, use a new key to save the new screen.
+func (m *SavedScreenshotManager) Save(ctx context.Context, params mobilerun.DeviceScreenshotSaveParams, opts ...option.RequestOption) (*mobilerun.DeviceScreenshotSaveResponse, error) {
+	return m.c.api.Devices.Screenshots.Save(ctx, m.deviceID, params, opts...)
+}
 
 // RecordingManager creates, fetches and lists Recording handles.
 type RecordingManager struct {
@@ -958,6 +1014,11 @@ func (m *ComputeFunctionManager) ListAutoPaging(ctx context.Context, params mobi
 	return newObjectAutoPager(page, err)
 }
 
+// List the runtimes a function version can run on
+func (m *ComputeFunctionManager) Runtimes(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ComputeFunctionRuntimesResponse, error) {
+	return m.c.api.Compute.Functions.Runtimes(ctx, opts...)
+}
+
 // ComputeFunctionManagerValidations groups the validations methods of a ComputeFunctionManager.
 type ComputeFunctionManagerValidations struct {
 	m *ComputeFunctionManager
@@ -1094,7 +1155,8 @@ func (m *SandboxManager) New(ctx context.Context, params mobilerun.ComputeSandbo
 	return o, nil
 }
 
-// List sandboxes
+// Lists active sandboxes by default. Use status=stopped to list retained history;
+// stopped sandboxes remain readable by ID.
 //
 // List returns the first page of Sandbox handles; ListAutoPaging iterates every
 // page.
@@ -1672,203 +1734,6 @@ func (m *FlowManager) FromID(id string) *Flow { return newFlow(m.c, id) }
 
 func (m *FlowManager) String() string { return objectString("FlowManager", nil) }
 
-// Fetch a single flow by its ID, including its trigger binding, configuration, and
-// current status. Returns 404 if no flow matches.
-//
-// Get fetches one Flow and returns its handle.
-func (m *FlowManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*Flow, error) {
-	res, err := m.c.api.Workflows.Flows.Get(ctx, id, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return newFlow(m.c, id).withInfo(res, "data"), nil
-}
-
-// Create a flow that binds a trigger (`triggerId`) to an ordered list of actions.
-// The list may be empty or omitted: a routine without steps is stored disabled and
-// cannot be enabled, run or verified until it has a step. Enabling it returns 400
-// with "Add a step before enabling this routine". Optional settings include target
-// `deviceIds`, a cooldown (`cooldownSeconds`/`cooldownScope`), and webhook
-// notifications on success or failure.
-//
-// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
-// characters). Replays with the same key and an identical body return the original
-// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
-//
-// New creates a Flow. The returned handle owns cleanup: Close disposes it.
-func (m *FlowManager) New(ctx context.Context, params mobilerun.WorkflowFlowNewParams, opts ...option.RequestOption) (*Flow, error) {
-	_, opts, err := splitOptions(opts)
-	if err != nil {
-		return nil, err
-	}
-	res, err := m.c.api.Workflows.Flows.New(ctx, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	o := newFlow(m.c, objectID(res, "data.id")).withInfo(res, "data")
-	o.state.setOwned(true)
-	return o, nil
-}
-
-// Return a paginated list of flows. Supports filtering by `agentId` (UUID or
-// `unassigned`; omit for all buckets), `triggerId`, `enabled`, one or more health
-// `status` values (healthy, failing, blocked), `mine` (flows created by the
-// calling actor), `createdBy` (flows created by a given actor id — mutually
-// exclusive with `mine`), plus free-text `search` and ordering.
-//
-// List returns the first page of Flow handles; ListAutoPaging iterates every page.
-func (m *FlowManager) List(ctx context.Context, params mobilerun.WorkflowFlowListParams, opts ...option.RequestOption) (*ObjectPage[*Flow, *pagination.Page[mobilerun.WorkflowFlowListResponse]], error) {
-	var wrap func(page *pagination.Page[mobilerun.WorkflowFlowListResponse]) *ObjectPage[*Flow, *pagination.Page[mobilerun.WorkflowFlowListResponse]]
-	wrap = func(page *pagination.Page[mobilerun.WorkflowFlowListResponse]) *ObjectPage[*Flow, *pagination.Page[mobilerun.WorkflowFlowListResponse]] {
-		result := &ObjectPage[*Flow, *pagination.Page[mobilerun.WorkflowFlowListResponse]]{Response: page}
-		for i := range page.Items {
-			info := &page.Items[i]
-			result.Items = append(result.Items, newFlow(m.c, objectID(info, "id")).withInfo(info, ""))
-		}
-		result.next = func() (*ObjectPage[*Flow, *pagination.Page[mobilerun.WorkflowFlowListResponse]], error) {
-			next, err := page.GetNextPage()
-			if err != nil || next == nil {
-				return nil, err
-			}
-			return wrap(next), nil
-		}
-		return result
-	}
-	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
-	page, err := m.c.api.Workflows.Flows.List(ctx, params, pageOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return wrap(page), nil
-}
-
-// ListAutoPaging iterates the Flow handles of every page.
-func (m *FlowManager) ListAutoPaging(ctx context.Context, params mobilerun.WorkflowFlowListParams, opts ...option.RequestOption) *ObjectAutoPager[*Flow] {
-	page, err := m.List(ctx, params, opts...)
-	return newObjectAutoPager(page, err)
-}
-
-// Returns the environment routine limit and remaining capacity for this owner and
-// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
-// use unassigned) for the unassigned bucket. This is advisory; create and clone
-// enforce admission under a bucket lock.
-func (m *FlowManager) Capacity(ctx context.Context, params mobilerun.WorkflowFlowCapacityParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowCapacityResponse, error) {
-	return m.c.api.Workflows.Flows.Capacity(ctx, params, opts...)
-}
-
-// Atomically creates the trigger, actions and disabled flow. Body: {document}.
-// Optional Idempotency-Key fingerprints the canonical document; identical retries
-// reload the resource, changed documents return idempotency_key_reused. The owner
-// can enable a routine with at least one step directly through PATCH
-// /flows/{flowId} using enabled: true or lifecycleStatus: "enabled", without
-// verification. For the verified path used by agent deploys, call POST
-// /flows/{flowId}/verify then POST /flows/{flowId}/activate; activation requires a
-// successful verification of the current graph.
-func (m *FlowManager) NewFromDocument(ctx context.Context, params mobilerun.WorkflowFlowNewFromDocumentParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowNewFromDocumentResponse, error) {
-	return m.c.api.Workflows.Flows.NewFromDocument(ctx, params, opts...)
-}
-
-// The optional agent_routine profile lists only agent-eligible steps. This is
-// authoring guidance; backend validation remains authoritative.
-func (m *FlowManager) DocumentSchema(ctx context.Context, params mobilerun.WorkflowFlowDocumentSchemaParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowDocumentSchemaResponse, error) {
-	return m.c.api.Workflows.Flows.DocumentSchema(ctx, params, opts...)
-}
-
-// Get flow template context
-func (m *FlowManager) TemplateContext(ctx context.Context, params mobilerun.WorkflowFlowTemplateContextParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowTemplateContextResponse, error) {
-	return m.c.api.Workflows.Flows.TemplateContext(ctx, params, opts...)
-}
-
-// Validate a flow
-func (m *FlowManager) Validate(ctx context.Context, params mobilerun.WorkflowFlowValidateParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowValidateResponse, error) {
-	return m.c.api.Workflows.Flows.Validate(ctx, params, opts...)
-}
-
-// Validates graph, settings and scheduled inputs without writing. Disconnected
-// delivery destinations produce warnings; create and replace enforce the existing
-// delivery connection checks.
-func (m *FlowManager) ValidateDocument(ctx context.Context, params mobilerun.WorkflowFlowValidateDocumentParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowValidateDocumentResponse, error) {
-	return m.c.api.Workflows.Flows.ValidateDocument(ctx, params, opts...)
-}
-
-// ScheduledRunManager creates, fetches and lists ScheduledRun handles.
-type ScheduledRunManager struct {
-	c      *clientRef
-	flowID string
-}
-
-func newScheduledRunManager(c *clientRef, flowID string) *ScheduledRunManager {
-	m := &ScheduledRunManager{c: c, flowID: flowID}
-
-	return m
-}
-
-// FromID returns an unfetched handle; it makes no request and has no Info.
-func (m *ScheduledRunManager) FromID(id string) *ScheduledRun {
-	return newScheduledRun(m.c, m.flowID, id)
-}
-
-func (m *ScheduledRunManager) String() string { return objectString("ScheduledRunManager", nil) }
-
-// Plan Run now for a future time, using the same devices, payload rules and
-// admission at fire time. A flow can have at most 100 scheduled runs. Supports an
-// optional Idempotency-Key; a replay returns the current scheduled run with the
-// original 201 status.
-//
-// New creates a ScheduledRun. The returned handle owns cleanup: Close disposes it.
-func (m *ScheduledRunManager) New(ctx context.Context, params mobilerun.WorkflowFlowScheduledRunNewParams, opts ...option.RequestOption) (*ScheduledRun, error) {
-	_, opts, err := splitOptions(opts)
-	if err != nil {
-		return nil, err
-	}
-	res, err := m.c.api.Workflows.Flows.ScheduledRuns.New(ctx, m.flowID, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	o := newScheduledRun(m.c, m.flowID, objectID(res, "data.id")).withInfo(res, "data")
-	o.state.setOwned(true)
-	return o, nil
-}
-
-// Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
-// status=all to include terminal rows. Ordered by runAt ascending.
-//
-// List returns the first page of ScheduledRun handles; ListAutoPaging iterates
-// every page.
-func (m *ScheduledRunManager) List(ctx context.Context, params mobilerun.WorkflowFlowScheduledRunListParams, opts ...option.RequestOption) (*ObjectPage[*ScheduledRun, *pagination.Page[mobilerun.ScheduledRun]], error) {
-	var wrap func(page *pagination.Page[mobilerun.ScheduledRun]) *ObjectPage[*ScheduledRun, *pagination.Page[mobilerun.ScheduledRun]]
-	wrap = func(page *pagination.Page[mobilerun.ScheduledRun]) *ObjectPage[*ScheduledRun, *pagination.Page[mobilerun.ScheduledRun]] {
-		result := &ObjectPage[*ScheduledRun, *pagination.Page[mobilerun.ScheduledRun]]{Response: page}
-		for i := range page.Items {
-			info := &page.Items[i]
-			result.Items = append(result.Items, newScheduledRun(m.c, m.flowID, objectID(info, "id")).withInfo(info, ""))
-		}
-		result.next = func() (*ObjectPage[*ScheduledRun, *pagination.Page[mobilerun.ScheduledRun]], error) {
-			next, err := page.GetNextPage()
-			if err != nil || next == nil {
-				return nil, err
-			}
-			return wrap(next), nil
-		}
-		return result
-	}
-	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
-	page, err := m.c.api.Workflows.Flows.ScheduledRuns.List(ctx, m.flowID, params, pageOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return wrap(page), nil
-}
-
-// ListAutoPaging iterates the ScheduledRun handles of every page.
-func (m *ScheduledRunManager) ListAutoPaging(ctx context.Context, params mobilerun.WorkflowFlowScheduledRunListParams, opts ...option.RequestOption) *ObjectAutoPager[*ScheduledRun] {
-	page, err := m.List(ctx, params, opts...)
-	return newObjectAutoPager(page, err)
-}
-
-// FlowID returns the bound Flow ID.
-func (m *ScheduledRunManager) FlowID() string { return m.flowID }
-
 // ExecutionManager creates, fetches and lists Execution handles.
 type ExecutionManager struct {
 	c *clientRef
@@ -1884,64 +1749,6 @@ func newExecutionManager(c *clientRef) *ExecutionManager {
 func (m *ExecutionManager) FromID(id string) *Execution { return newExecution(m.c, id) }
 
 func (m *ExecutionManager) String() string { return objectString("ExecutionManager", nil) }
-
-// Fetch a single flow execution by its ID, including its status, kind, result or
-// error, and start/finish timestamps. Add `include=input` to get what each step
-// ran with. Returns 404 if no execution matches.
-//
-// Get fetches one Execution and returns its handle.
-func (m *ExecutionManager) Get(ctx context.Context, id string, params mobilerun.WorkflowExecutionGetParams, opts ...option.RequestOption) (*Execution, error) {
-	res, err := m.c.api.Workflows.Executions.Get(ctx, id, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return newExecution(m.c, id).withInfo(res, "data"), nil
-}
-
-// Return a paginated history of flow executions. Supports filtering by `flowId`,
-// `triggerId`, `invocationId` (the client/verify key), `status`, `kind` (one or
-// more execution kinds), and a `from`/`to` time range, plus free-text `search` and
-// ordering by startedAt, finishedAt, or status.
-//
-// List returns the first page of Execution handles; ListAutoPaging iterates every
-// page.
-func (m *ExecutionManager) List(ctx context.Context, params mobilerun.WorkflowExecutionListParams, opts ...option.RequestOption) (*ObjectPage[*Execution, *pagination.Page[mobilerun.WorkflowExecutionListResponse]], error) {
-	var wrap func(page *pagination.Page[mobilerun.WorkflowExecutionListResponse]) *ObjectPage[*Execution, *pagination.Page[mobilerun.WorkflowExecutionListResponse]]
-	wrap = func(page *pagination.Page[mobilerun.WorkflowExecutionListResponse]) *ObjectPage[*Execution, *pagination.Page[mobilerun.WorkflowExecutionListResponse]] {
-		result := &ObjectPage[*Execution, *pagination.Page[mobilerun.WorkflowExecutionListResponse]]{Response: page}
-		for i := range page.Items {
-			info := &page.Items[i]
-			result.Items = append(result.Items, newExecution(m.c, objectID(info, "id")).withInfo(info, ""))
-		}
-		result.next = func() (*ObjectPage[*Execution, *pagination.Page[mobilerun.WorkflowExecutionListResponse]], error) {
-			next, err := page.GetNextPage()
-			if err != nil || next == nil {
-				return nil, err
-			}
-			return wrap(next), nil
-		}
-		return result
-	}
-	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
-	page, err := m.c.api.Workflows.Executions.List(ctx, params, pageOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return wrap(page), nil
-}
-
-// ListAutoPaging iterates the Execution handles of every page.
-func (m *ExecutionManager) ListAutoPaging(ctx context.Context, params mobilerun.WorkflowExecutionListParams, opts ...option.RequestOption) *ObjectAutoPager[*Execution] {
-	page, err := m.List(ctx, params, opts...)
-	return newObjectAutoPager(page, err)
-}
-
-// Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
-// and a `from`/`to` time range.
-func (m *ExecutionManager) GetMetrics(ctx context.Context, params mobilerun.WorkflowExecutionGetMetricsParams, opts ...option.RequestOption) (*mobilerun.WorkflowExecutionGetMetricsResponse, error) {
-	return m.c.api.Workflows.Executions.GetMetrics(ctx, params, opts...)
-}
 
 // WebhookManager creates, fetches and lists Webhook handles.
 type WebhookManager struct {
@@ -2452,107 +2259,322 @@ func (m *RoutineFileManager) ListFoldersAutoPaging(ctx context.Context, params m
 	return m.c.api.RoutineFiles.ListFoldersAutoPaging(ctx, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
 }
 
-// AgentFileManager creates, fetches and lists AgentFile handles.
-type AgentFileManager struct {
+// RoutineManager creates, fetches and lists Routine handles.
+type RoutineManager struct {
+	c *clientRef
+
+	Runs     *RoutineRunManager
+	Document *RoutineManagerDocument
+}
+
+func newRoutineManager(c *clientRef) *RoutineManager {
+	m := &RoutineManager{c: c}
+	m.Runs = newRoutineRunManager(m.c)
+	m.Document = newRoutineManagerDocument(m)
+	return m
+}
+
+// FromID returns an unfetched handle; it makes no request and has no Info.
+func (m *RoutineManager) FromID(id string) *Routine { return newRoutine(m.c, id) }
+
+func (m *RoutineManager) String() string { return objectString("RoutineManager", nil) }
+
+// Fetch a single flow by its ID, including its trigger binding, configuration, and
+// current status. Returns 404 if no flow matches.
+//
+// Get fetches one Routine and returns its handle.
+func (m *RoutineManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*Routine, error) {
+	res, err := m.c.api.Routines.Get(ctx, id, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutine(m.c, id).withInfo(res, "data"), nil
+}
+
+// Create a flow that binds a trigger to an ordered list of actions. Send either
+// `triggerId` (an existing trigger) or `trigger` (a new trigger created with the
+// flow in one transaction; if the create fails no trigger is left behind). The
+// list may be empty or omitted: a routine without steps is stored disabled and
+// cannot be enabled, run or verified until it has a step. Enabling it returns 400
+// with "Add a step before enabling this routine". Optional settings include target
+// `deviceIds`, a cooldown (`cooldownSeconds`/`cooldownScope`), and webhook
+// notifications on success or failure.
+//
+// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
+// characters). Replays with the same key and an identical body return the original
+// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
+//
+// New creates a Routine. The returned handle owns cleanup: Close disposes it.
+func (m *RoutineManager) New(ctx context.Context, params mobilerun.RoutineNewParams, opts ...option.RequestOption) (*Routine, error) {
+	_, opts, err := splitOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	res, err := m.c.api.Routines.New(ctx, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o := newRoutine(m.c, objectID(res, "data.id")).withInfo(res, "data")
+	o.state.setOwned(true)
+	return o, nil
+}
+
+// Return a paginated list of flows. Supports filtering by `agentId` (UUID or
+// `unassigned`; omit for all buckets), `triggerId`, `enabled`, one or more health
+// `status` values (healthy, failing, blocked), `mine` (flows created by the
+// calling actor), `createdBy` (flows created by a given actor id — mutually
+// exclusive with `mine`), plus free-text `search` and ordering.
+//
+// List returns the first page of Routine handles; ListAutoPaging iterates every
+// page.
+func (m *RoutineManager) List(ctx context.Context, params mobilerun.RoutineListParams, opts ...option.RequestOption) (*ObjectPage[*Routine, *pagination.Page[mobilerun.RoutineListResponse]], error) {
+	var wrap func(page *pagination.Page[mobilerun.RoutineListResponse]) *ObjectPage[*Routine, *pagination.Page[mobilerun.RoutineListResponse]]
+	wrap = func(page *pagination.Page[mobilerun.RoutineListResponse]) *ObjectPage[*Routine, *pagination.Page[mobilerun.RoutineListResponse]] {
+		result := &ObjectPage[*Routine, *pagination.Page[mobilerun.RoutineListResponse]]{Response: page}
+		for i := range page.Items {
+			info := &page.Items[i]
+			result.Items = append(result.Items, newRoutine(m.c, objectID(info, "id")).withInfo(info, ""))
+		}
+		result.next = func() (*ObjectPage[*Routine, *pagination.Page[mobilerun.RoutineListResponse]], error) {
+			next, err := page.GetNextPage()
+			if err != nil || next == nil {
+				return nil, err
+			}
+			return wrap(next), nil
+		}
+		return result
+	}
+	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
+	page, err := m.c.api.Routines.List(ctx, params, pageOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return wrap(page), nil
+}
+
+// ListAutoPaging iterates the Routine handles of every page.
+func (m *RoutineManager) ListAutoPaging(ctx context.Context, params mobilerun.RoutineListParams, opts ...option.RequestOption) *ObjectAutoPager[*Routine] {
+	page, err := m.List(ctx, params, opts...)
+	return newObjectAutoPager(page, err)
+}
+
+// Returns the environment routine limit and remaining capacity for this owner and
+// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
+// use unassigned) for the unassigned bucket. This is advisory; create and clone
+// enforce admission under a bucket lock.
+func (m *RoutineManager) Capacity(ctx context.Context, params mobilerun.RoutineCapacityParams, opts ...option.RequestOption) (*mobilerun.RoutineCapacityResponse, error) {
+	return m.c.api.Routines.Capacity(ctx, params, opts...)
+}
+
+// Get routine template context
+func (m *RoutineManager) TemplateContext(ctx context.Context, params mobilerun.RoutineTemplateContextParams, opts ...option.RequestOption) (*mobilerun.RoutineTemplateContextResponse, error) {
+	return m.c.api.Routines.TemplateContext(ctx, params, opts...)
+}
+
+// Validate a routine
+func (m *RoutineManager) Validate(ctx context.Context, params mobilerun.RoutineValidateParams, opts ...option.RequestOption) (*mobilerun.RoutineValidateResponse, error) {
+	return m.c.api.Routines.Validate(ctx, params, opts...)
+}
+
+// RoutineManagerDocument groups the document methods of a RoutineManager.
+type RoutineManagerDocument struct {
+	m *RoutineManager
+}
+
+func newRoutineManagerDocument(m *RoutineManager) *RoutineManagerDocument {
+	n := &RoutineManagerDocument{m: m}
+
+	return n
+}
+
+func (n *RoutineManagerDocument) String() string { return objectString("RoutineManagerDocument", nil) }
+
+// Atomically creates the trigger, actions and disabled flow. Body: {document}.
+// Optional Idempotency-Key fingerprints the canonical document; identical retries
+// reload the resource, changed documents return idempotency_key_reused. The owner
+// can enable a routine with at least one step directly through PATCH
+// /flows/{flowId} using enabled: true or lifecycleStatus: "enabled", without
+// verification. For the verified path used by agent deploys, call POST
+// /flows/{flowId}/verify then POST /flows/{flowId}/activate; activation requires a
+// successful verification of the current graph.
+func (n *RoutineManagerDocument) New(ctx context.Context, params mobilerun.RoutineDocumentNewParams, opts ...option.RequestOption) (*mobilerun.RoutineDocumentNewResponse, error) {
+	m := n.m
+	return m.c.api.Routines.Document.New(ctx, params, opts...)
+}
+
+// The optional agent_routine profile lists only agent-eligible steps. This is
+// authoring guidance; backend validation remains authoritative.
+func (n *RoutineManagerDocument) Schema(ctx context.Context, params mobilerun.RoutineDocumentSchemaParams, opts ...option.RequestOption) (*mobilerun.RoutineDocumentSchemaResponse, error) {
+	m := n.m
+	return m.c.api.Routines.Document.Schema(ctx, params, opts...)
+}
+
+// Validates graph, settings and scheduled inputs without writing. Disconnected
+// delivery destinations produce warnings; create and replace enforce the existing
+// delivery connection checks.
+func (n *RoutineManagerDocument) Validate(ctx context.Context, params mobilerun.RoutineDocumentValidateParams, opts ...option.RequestOption) (*mobilerun.RoutineDocumentValidateResponse, error) {
+	m := n.m
+	return m.c.api.Routines.Document.Validate(ctx, params, opts...)
+}
+
+// RoutineRunManager creates, fetches and lists RoutineRun handles.
+type RoutineRunManager struct {
 	c *clientRef
 }
 
-func newAgentFileManager(c *clientRef) *AgentFileManager {
-	m := &AgentFileManager{c: c}
+func newRoutineRunManager(c *clientRef) *RoutineRunManager {
+	m := &RoutineRunManager{c: c}
 
 	return m
 }
 
 // FromID returns an unfetched handle; it makes no request and has no Info.
-func (m *AgentFileManager) FromID(id string) *AgentFile { return newAgentFile(m.c, id) }
+func (m *RoutineRunManager) FromID(id string) *RoutineRun { return newRoutineRun(m.c, id) }
 
-func (m *AgentFileManager) String() string { return objectString("AgentFileManager", nil) }
+func (m *RoutineRunManager) String() string { return objectString("RoutineRunManager", nil) }
 
-// List the user's ready files, optionally filtered by zone.
+// Fetch a single flow execution by its ID, including its status, kind, result or
+// error, and start/finish timestamps. Add `include=input` to get what each step
+// ran with. Returns 404 if no execution matches.
 //
-// List returns the first page of AgentFile handles; ListAutoPaging iterates every
-// page.
-func (m *AgentFileManager) List(ctx context.Context, params mobilerun.FileListParams, opts ...option.RequestOption) (*ObjectPage[*AgentFile, *mobilerun.FileListResponse], error) {
-	load := func() (*ObjectPage[*AgentFile, *mobilerun.FileListResponse], error) {
-		pageOpts := opts
-		res, err := m.c.api.Files.List(ctx, params, pageOpts...)
-		if err != nil {
-			return nil, err
-		}
-		result := &ObjectPage[*AgentFile, *mobilerun.FileListResponse]{Response: res}
-		for _, info := range objectRows(res, "files") {
-			result.Items = append(result.Items, newAgentFile(m.c, objectID(info, "fileId")).withInfo(info, ""))
-		}
-		return result, nil
+// Get fetches one RoutineRun and returns its handle.
+func (m *RoutineRunManager) Get(ctx context.Context, id string, params mobilerun.RoutineRunGetParams, opts ...option.RequestOption) (*RoutineRun, error) {
+	res, err := m.c.api.Routines.Runs.Get(ctx, id, params, opts...)
+	if err != nil {
+		return nil, err
 	}
-	return load()
+	return newRoutineRun(m.c, id).withInfo(res, "data"), nil
 }
 
-// ListAutoPaging iterates the AgentFile handles of every page.
-func (m *AgentFileManager) ListAutoPaging(ctx context.Context, params mobilerun.FileListParams, opts ...option.RequestOption) *ObjectAutoPager[*AgentFile] {
+// Return a paginated history of flow executions. Supports filtering by `flowId`
+// (one or more flows), `agentId`, `triggerId`, `invocationId` (the client/verify
+// key), `status`, `kind` (one or more execution kinds), and a `from`/`to` time
+// range, plus free-text `search` and ordering by startedAt, finishedAt, or status.
+// With `perFlow` the newest executions of each listed flow come back in one read
+// without pagination (one page: `page` 1, `total` equals the item count).
+//
+// List returns the first page of RoutineRun handles; ListAutoPaging iterates every
+// page.
+func (m *RoutineRunManager) List(ctx context.Context, params mobilerun.RoutineRunListParams, opts ...option.RequestOption) (*ObjectPage[*RoutineRun, *pagination.Page[mobilerun.RoutineRunListResponse]], error) {
+	var wrap func(page *pagination.Page[mobilerun.RoutineRunListResponse]) *ObjectPage[*RoutineRun, *pagination.Page[mobilerun.RoutineRunListResponse]]
+	wrap = func(page *pagination.Page[mobilerun.RoutineRunListResponse]) *ObjectPage[*RoutineRun, *pagination.Page[mobilerun.RoutineRunListResponse]] {
+		result := &ObjectPage[*RoutineRun, *pagination.Page[mobilerun.RoutineRunListResponse]]{Response: page}
+		for i := range page.Items {
+			info := &page.Items[i]
+			result.Items = append(result.Items, newRoutineRun(m.c, objectID(info, "id")).withInfo(info, ""))
+		}
+		result.next = func() (*ObjectPage[*RoutineRun, *pagination.Page[mobilerun.RoutineRunListResponse]], error) {
+			next, err := page.GetNextPage()
+			if err != nil || next == nil {
+				return nil, err
+			}
+			return wrap(next), nil
+		}
+		return result
+	}
+	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
+	page, err := m.c.api.Routines.Runs.List(ctx, params, pageOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return wrap(page), nil
+}
+
+// ListAutoPaging iterates the RoutineRun handles of every page.
+func (m *RoutineRunManager) ListAutoPaging(ctx context.Context, params mobilerun.RoutineRunListParams, opts ...option.RequestOption) *ObjectAutoPager[*RoutineRun] {
 	page, err := m.List(ctx, params, opts...)
 	return newObjectAutoPager(page, err)
 }
 
-// Upload uploads a file to presigned storage, confirms the upload and returns the
-// AgentFile. Uploading uses storage quota and may incur charges; the returned
-// handle does not own cleanup. Failures before confirmation clean up the pending
-// upload once, best-effort, and return an UploadError.
-func (m *AgentFileManager) Upload(ctx context.Context, file UploadFile, params mobilerun.FileUploadURLParams, opts ...option.RequestOption) (*AgentFile, error) {
-	prepared, err := prepareUploads([]UploadFile{file}, nil)
-	if err != nil {
-		return nil, err
-	}
-	requestOpts := bindOptions(opts, binding{"filename", "body", prepared[0].filename}, binding{"mimeType", "body", prepared[0].contentType}, binding{"sizeBytes", "body", prepared[0].size})
-	issued, err := m.c.api.Files.UploadURL(ctx, params, requestOpts...)
-	if err != nil {
-		return nil, err
-	}
-	uploadID := objectID(issued, "fileId")
-	confirming, confirmedOK := false, false
-	cleanup := func(cause error) error {
-		if !confirmedOK && (!confirming || definiteConfirmFailure(cause)) {
-			cleanupCtx, cancel := cleanupContext(ctx)
-			_, _ = m.c.api.Files.CancelPending(cleanupCtx, uploadID, opts...)
-			cancel()
-		}
-		if ctx.Err() != nil {
-			return cause
-		}
-		return &UploadError{Cause: cause}
-	}
-	urls, err := uploadURLs(issued, prepared, "putUrl", "", "", "", "", "")
-	if err != nil {
-		return nil, cleanup(err)
-	}
-	for i, file := range prepared {
-		if err := putUpload(ctx, m.c, file, urls[i], opts); err != nil {
-			return nil, cleanup(err)
-		}
-	}
-	confirming = true
-	confirmed, err := m.c.api.Files.Confirm(ctx, uploadID, opts...)
-	if err != nil {
-		return nil, cleanup(err)
-	}
-	confirmedOK = true
-	return newAgentFile(m.c, objectID(confirmed, "fileId")).withInfo(confirmed, ""), nil
+// Return aggregate execution metrics — total count, counts by status, average
+// duration, and the last execution time. Can be scoped by `flowId` (one or more
+// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+func (m *RoutineRunManager) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
+	return m.c.api.Routines.Runs.Metrics(ctx, params, opts...)
 }
 
-// Mint a presigned PUT URL and a fileId for uploading a user file.
-func (m *AgentFileManager) UploadURL(ctx context.Context, params mobilerun.FileUploadURLParams, opts ...option.RequestOption) (*mobilerun.FileUploadURLResponse, error) {
-	return m.c.api.Files.UploadURL(ctx, params, opts...)
+// FileObjectManager creates, fetches and lists FileObject handles.
+type FileObjectManager struct {
+	c *clientRef
+}
+
+func newFileObjectManager(c *clientRef) *FileObjectManager {
+	m := &FileObjectManager{c: c}
+
+	return m
+}
+
+// FromID returns an unfetched handle; it makes no request and has no Info.
+func (m *FileObjectManager) FromID(id string) *FileObject { return newFileObject(m.c, id) }
+
+func (m *FileObjectManager) String() string { return objectString("FileObjectManager", nil) }
+
+// Get a file
+//
+// Get fetches one FileObject and returns its handle.
+func (m *FileObjectManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*FileObject, error) {
+	res, err := m.c.api.Files.Get(ctx, id, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newFileObject(m.c, id).withInfo(res, "data"), nil
+}
+
+// List files
+//
+// List returns the first page of FileObject handles; ListAutoPaging iterates every
+// page.
+func (m *FileObjectManager) List(ctx context.Context, params mobilerun.FileListParams, opts ...option.RequestOption) (*ObjectPage[*FileObject, *mobilerun.FileListResponse], error) {
+	seen := map[string]bool{}
+	var load func(page string) (*ObjectPage[*FileObject, *mobilerun.FileListResponse], error)
+	load = func(page string) (*ObjectPage[*FileObject, *mobilerun.FileListResponse], error) {
+		pageOpts := opts
+		if page != "" {
+			seen[page] = true
+			pageOpts = bindOptions(opts, binding{"cursor", "query", page})
+		}
+		res, err := m.c.api.Files.List(ctx, params, pageOpts...)
+		if err != nil {
+			return nil, err
+		}
+		result := &ObjectPage[*FileObject, *mobilerun.FileListResponse]{Response: res}
+		for _, info := range objectRows(res, "data.items") {
+			result.Items = append(result.Items, newFileObject(m.c, objectID(info, "id")).withInfo(info, ""))
+		}
+		next, ok, err := nextObjectCursor(res, "data.nextCursor", seen)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			result.next = func() (*ObjectPage[*FileObject, *mobilerun.FileListResponse], error) { return load(next) }
+		}
+		return result, nil
+	}
+	return load("")
+}
+
+// ListAutoPaging iterates the FileObject handles of every page.
+func (m *FileObjectManager) ListAutoPaging(ctx context.Context, params mobilerun.FileListParams, opts ...option.RequestOption) *ObjectAutoPager[*FileObject] {
+	page, err := m.List(ctx, params, opts...)
+	return newObjectAutoPager(page, err)
+}
+
+// Get file usage
+func (m *FileObjectManager) Usage(ctx context.Context, opts ...option.RequestOption) (*mobilerun.FileUsageResponse, error) {
+	return m.c.api.Files.Usage(ctx, opts...)
 }
 
 // AgentManager creates, fetches and lists Agent handles.
 type AgentManager struct {
 	c *clientRef
 
+	Files    *AgentManagerFiles
 	Requests *AgentRequestManager
 }
 
 func newAgentManager(c *clientRef) *AgentManager {
 	m := &AgentManager{c: c}
+	m.Files = newAgentManagerFiles(m)
 	m.Requests = newAgentRequestManager(m.c)
 	return m
 }
@@ -2613,6 +2635,67 @@ func (m *AgentManager) ListAutoPaging(ctx context.Context, opts ...option.Reques
 // by the server.
 func (m *AgentManager) ModelProfiles(ctx context.Context, opts ...option.RequestOption) (*mobilerun.AgentModelProfilesResponse, error) {
 	return m.c.api.Agents.ModelProfiles(ctx, opts...)
+}
+
+// AgentManagerFiles groups the files methods of a AgentManager.
+type AgentManagerFiles struct {
+	m *AgentManager
+}
+
+func newAgentManagerFiles(m *AgentManager) *AgentManagerFiles {
+	n := &AgentManagerFiles{m: m}
+
+	return n
+}
+
+func (n *AgentManagerFiles) String() string { return objectString("AgentManagerFiles", nil) }
+
+// Partial update of `displayName` and/or `enabled`. Only files with `zone=skills`
+// are mutable; other zones return 422 `unsupported_zone`.
+func (n *AgentManagerFiles) Update(ctx context.Context, fileID string, params mobilerun.AgentFileUpdateParams, opts ...option.RequestOption) (*mobilerun.AgentFileUpdateResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.Update(ctx, fileID, params, opts...)
+}
+
+// Hard-delete a file.
+func (n *AgentManagerFiles) Delete(ctx context.Context, fileID string, opts ...option.RequestOption) (*mobilerun.AgentFileDeleteResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.Delete(ctx, fileID, opts...)
+}
+
+// Soft-cancels an in-flight upload before confirm, transitioning it to expired and
+// deleting the underlying object. Only acts on `pending` uploads — refuses to
+// touch `ready` files, so confirmed files are never removed. Idempotent:
+// `{ cancelled: false }` if the file exists but is no longer pending.
+func (n *AgentManagerFiles) CancelPending(ctx context.Context, fileID string, opts ...option.RequestOption) (*mobilerun.AgentFileCancelPendingResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.CancelPending(ctx, fileID, opts...)
+}
+
+// Confirm a file upload after validating the stored object with a server-side HEAD
+// request.
+func (n *AgentManagerFiles) Confirm(ctx context.Context, fileID string, opts ...option.RequestOption) (*mobilerun.AgentFileConfirmResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.Confirm(ctx, fileID, opts...)
+}
+
+// Redirects to a short-lived presigned download URL. Missing, non-ready, and files
+// owned by another tenant all return the same 404 response.
+func (n *AgentManagerFiles) Download(ctx context.Context, fileID string, opts ...option.RequestOption) error {
+	m := n.m
+	return m.c.api.Agents.Files.Download(ctx, fileID, opts...)
+}
+
+// List the user's ready files, optionally filtered by zone.
+func (n *AgentManagerFiles) ListAll(ctx context.Context, params mobilerun.AgentFileListAllParams, opts ...option.RequestOption) (*mobilerun.AgentFileListAllResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.ListAll(ctx, params, opts...)
+}
+
+// Mint a presigned PUT URL and a fileId for uploading a user file.
+func (n *AgentManagerFiles) UploadURL(ctx context.Context, params mobilerun.AgentFileUploadURLParams, opts ...option.RequestOption) (*mobilerun.AgentFileUploadURLResponse, error) {
+	m := n.m
+	return m.c.api.Agents.Files.UploadURL(ctx, params, opts...)
 }
 
 // AgentRequestManager creates, fetches and lists AgentRequest handles.
@@ -3194,7 +3277,6 @@ type Device struct {
 	Profile         *DeviceProfile
 	Proxy           *DeviceProxy
 	Screenshots     *SavedScreenshotManager
-	Tasks           *DeviceTasks
 	Clipboard       *DeviceClipboard
 	Timezone        *DeviceTimezone
 	Language        *DeviceLanguage
@@ -3218,7 +3300,6 @@ func newDevice(c *clientRef, id string) *Device {
 	o.Profile = newDeviceProfile(o)
 	o.Proxy = newDeviceProxy(o)
 	o.Screenshots = newSavedScreenshotManager(o.c, o.id)
-	o.Tasks = newDeviceTasks(o)
 	o.Clipboard = newDeviceClipboard(o)
 	o.Timezone = newDeviceTimezone(o)
 	o.Language = newDeviceLanguage(o)
@@ -3326,9 +3407,9 @@ func (o *Device) WaitStopped(ctx context.Context, opts ...option.RequestOption) 
 	return waitFor(ctx, durationOr(controls.waitTimeout, 300000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
 }
 
-// Returns a live snapshot of the device's spoofed identity, including model,
-// display, identifiers, and carrier. Devices without fingerprint support return an
-// unsupported-feature error.
+// Returns a live snapshot of the device profile that apps on the device see,
+// including model, display, identifiers, and carrier. Devices without fingerprint
+// support return an unsupported-feature error.
 func (o *Device) Fingerprint(ctx context.Context, params mobilerun.DeviceFingerprintParams, opts ...option.RequestOption) (*mobilerun.DeviceFingerprintResponse, error) {
 	return o.c.api.Devices.Fingerprint(ctx, o.id, params, opts...)
 }
@@ -3396,16 +3477,17 @@ func (o *Device) NewStreamToken(ctx context.Context, params mobilerun.StreamToke
 //
 // Sets the device's own idle stop setting and returns the updated device.
 // `minutes` between 5 and 240 sets a custom timeout; `0` turns the idle timer off
-// for this device; `null` removes the device's own setting, so the platform
-// default applies again (a pay-as-you-go device that can be stopped stops after
-// the default; other devices have no timer). Other values return 422. While a
-// timer is on, the device is stopped automatically (state `stopped`, `stopReason`
-// `IDLE_TIMEOUT`) once it has had no client activity for longer than that: API
-// tool calls, open stream/adb/browser/frida/port connections and a held lease all
-// count as activity, reading device state does not. Setting a custom timeout
-// requires a device whose capabilities report stop=true, otherwise 409; `0` and
-// `null` are always allowed. The response's `idleTimeoutMinutes` is the effective
-// timeout.
+// for this device; `null` removes the device's own setting, so the workspace
+// setting (PUT /devices/idle-timeout) applies, and without one the platform
+// default (a pay-as-you-go device that can be stopped stops after that; other
+// devices have no timer). The order is device, workspace, platform default. Other
+// values return 422. While a timer is on, the device is stopped automatically
+// (state `stopped`, `stopReason` `IDLE_TIMEOUT`) once it has had no client
+// activity for longer than that: API tool calls, open
+// stream/adb/browser/frida/port connections and a held lease all count as
+// activity, reading device state does not. Setting a custom timeout requires a
+// device whose capabilities report stop=true, otherwise 409; `0` and `null` are
+// always allowed. The response's `idleTimeoutMinutes` is the effective timeout.
 //
 // SetIdleTimeout returns a Device handle; the handle does not own cleanup.
 func (o *Device) SetIdleTimeout(ctx context.Context, minutes int64, opts ...option.RequestOption) (*Device, error) {
@@ -3416,10 +3498,12 @@ func (o *Device) SetIdleTimeout(ctx context.Context, minutes int64, opts ...opti
 	return newDevice(o.c, objectID(res, "id")).withInfo(res, ""), nil
 }
 
-// Wakes a parked device: it first checks that the device can run again, then the
-// same device starts and per-minute billing resumes. On a device that is not
-// parked, the request does nothing. Unsupported intents return 400
-// DEVICE_TOOL_UNSUPPORTED.
+// Wakes a parked (`stopped`) device: it first checks that the device can run
+// again, then the same device starts and per-minute billing resumes. A device
+// still stopping (state `stopping`) is refused with 409 DEVICE_PARKING; retry once
+// it is `stopped`. A device held in maintenance is refused with 409
+// `DEVICE_IN_MAINTENANCE`; only an operator exits maintenance. Unsupported intents
+// return 400 DEVICE_TOOL_UNSUPPORTED.
 //
 // After success Resume waits until the object is ready again (opt out with
 // WithoutWaitReady, set the timeout with WithReadyTimeout) and returns the same
@@ -3445,7 +3529,10 @@ func (o *Device) Resume(ctx context.Context, opts ...option.RequestOption) (*Dev
 // nothing is billed until it is resumed. Hosted subscription devices refuse a new
 // park with 400 DEVICE_TOOL_UNSUPPORTED. Stop remains available for cleanup when
 // the device already targets stopped. Other devices require stop support;
-// unsupported intents return 400 DEVICE_TOOL_UNSUPPORTED.
+// unsupported intents return 400 DEVICE_TOOL_UNSUPPORTED. A customer stop is
+// refused with 409 DEVICE_PROVISIONING while the device is starting, resuming
+// (including while waiting for free capacity), or recovering after a reboot, reset
+// or self-heal; retry once it is `ready`.
 //
 // After success Stop runs WaitStopped (opt out with WithoutWait, set the timeout
 // with WithWaitTimeout) and returns the same handle.
@@ -3927,9 +4014,10 @@ func newDeviceProxy(o *Device) *DeviceProxy {
 
 func (n *DeviceProxy) String() string { return objectString("DeviceProxy", nil) }
 
-// Routes the device's traffic through a SOCKS5 proxy supplied in the request body,
-// replacing any existing connection. A smartIp option can be used to select an IP
-// automatically; the legacy flat host/port/user/password fields remain supported.
+// Routes the device's traffic through an inline socks5 proxy, a saved BYO proxy
+// (byo.id), or Mobilerun Connect (connect.id or connect.country), replacing any
+// existing connection. smartIp aligns device settings with the proxy exit IP. The
+// legacy flat host/port/user/password fields remain supported.
 func (n *DeviceProxy) Connect(ctx context.Context, params mobilerun.DeviceProxyConnectParams, opts ...option.RequestOption) error {
 	o := n.o
 	return o.c.api.Devices.Proxy.Connect(ctx, o.id, params, opts...)
@@ -3943,59 +4031,10 @@ func (n *DeviceProxy) Disconnect(ctx context.Context, params mobilerun.DevicePro
 }
 
 // Returns the device's current proxy connection state, including whether a proxy
-// is connected and its protocol and name.
+// is connected and its protocol, name, saved proxy id and source.
 func (n *DeviceProxy) Status(ctx context.Context, params mobilerun.DeviceProxyStatusParams, opts ...option.RequestOption) (*mobilerun.DeviceProxyStatusResponse, error) {
 	o := n.o
 	return o.c.api.Devices.Proxy.Status(ctx, o.id, params, opts...)
-}
-
-// DeviceTasks groups the tasks methods of a Device.
-type DeviceTasks struct {
-	o *Device
-}
-
-func newDeviceTasks(o *Device) *DeviceTasks {
-	n := &DeviceTasks{o: o}
-
-	return n
-}
-
-func (n *DeviceTasks) String() string { return objectString("DeviceTasks", nil) }
-
-// Returns a paginated list of tasks that have run on the device, along with
-// pagination metadata.
-//
-// It returns the first page of Task handles; ListAutoPaging iterates every page.
-func (n *DeviceTasks) List(ctx context.Context, params mobilerun.DeviceTaskListParams, opts ...option.RequestOption) (*ObjectPage[*Task, *pagination.Page[mobilerun.DeviceTaskListResponse]], error) {
-	o := n.o
-	var wrap func(page *pagination.Page[mobilerun.DeviceTaskListResponse]) *ObjectPage[*Task, *pagination.Page[mobilerun.DeviceTaskListResponse]]
-	wrap = func(page *pagination.Page[mobilerun.DeviceTaskListResponse]) *ObjectPage[*Task, *pagination.Page[mobilerun.DeviceTaskListResponse]] {
-		result := &ObjectPage[*Task, *pagination.Page[mobilerun.DeviceTaskListResponse]]{Response: page}
-		for i := range page.Items {
-			info := &page.Items[i]
-			result.Items = append(result.Items, newTask(o.c, objectID(info, "taskId")).withInfo(info, ""))
-		}
-		result.next = func() (*ObjectPage[*Task, *pagination.Page[mobilerun.DeviceTaskListResponse]], error) {
-			next, err := page.GetNextPage()
-			if err != nil || next == nil {
-				return nil, err
-			}
-			return wrap(next), nil
-		}
-		return result
-	}
-	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
-	page, err := o.c.api.Devices.Tasks.List(ctx, o.id, params, pageOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return wrap(page), nil
-}
-
-// ListAutoPaging iterates the Task handles of every page.
-func (n *DeviceTasks) ListAutoPaging(ctx context.Context, params mobilerun.DeviceTaskListParams, opts ...option.RequestOption) *ObjectAutoPager[*Task] {
-	page, err := n.List(ctx, params, opts...)
-	return newObjectAutoPager(page, err)
 }
 
 // DeviceClipboard groups the clipboard methods of a Device.
@@ -4685,7 +4724,7 @@ func (n *ComputeFunctionVersions) New(ctx context.Context, params mobilerun.Comp
 // Get an exact version
 //
 // The object layer sets functionId; values for it in params are replaced.
-func (n *ComputeFunctionVersions) Get(ctx context.Context, version int64, opts ...option.RequestOption) (*mobilerun.ComputeFunctionVersionGetResponse, error) {
+func (n *ComputeFunctionVersions) Get(ctx context.Context, version mobilerun.ComputeFunctionVersionGetParamsVersionUnion, opts ...option.RequestOption) (*mobilerun.ComputeFunctionVersionGetResponse, error) {
 	o := n.o
 	return o.c.api.Compute.Functions.Versions.Get(ctx, version, mobilerun.ComputeFunctionVersionGetParams{FunctionID: o.id}, opts...)
 }
@@ -4852,7 +4891,7 @@ func (o *Run) Wait(ctx context.Context, opts ...option.RequestOption) (*mobileru
 			return nil, false, err
 		}
 		o.state.setInfo(res, "data")
-		done, err := enumState(res, "data.status", []string{"done"}, []string{"failed"}, []string{"running"}, false)
+		done, err := enumState(res, "data.status", []string{"done"}, []string{"failed", "cancelled"}, []string{"running"}, false)
 		return res, done, err
 	}
 	return waitFor(ctx, durationOr(controls.waitTimeout, 600000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
@@ -4886,7 +4925,8 @@ func (o *Run) Cancel(ctx context.Context, opts ...option.RequestOption) (*mobile
 	return o.c.api.Compute.Runs.Cancel(ctx, o.id, opts...)
 }
 
-// Get a short-lived download link for the full log of a run
+// Run completion and log readiness are independent. Returns 404 logs_not_available
+// until logs are stored, including while logs are pending.
 func (o *Run) Logs(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ComputeRunLogsResponse, error) {
 	return o.c.api.Compute.Runs.Logs(ctx, o.id, opts...)
 }
@@ -5318,8 +5358,7 @@ func (o *Task) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobi
 	return res, nil
 }
 
-// Status reads status. It is not available on handles from `device.tasks.list()`
-// until Refresh.
+// Status reads status. It reads the last response without making a request.
 func (o *Task) Status() string { return resultString(o.state.field("status")) }
 
 // Wait for the declared success condition; failure raises with the last response.
@@ -5551,10 +5590,12 @@ func (o *Trigger) Delete(ctx context.Context, opts ...option.RequestOption) (*mo
 // Invoke a custom trigger directly with an arbitrary JSON payload.
 //
 // Fan-out: a trigger may be referenced by multiple flows (workflows). Firing it
-// enqueues one execution per enabled, non-deleted flow attached to this trigger,
-// each receiving the same payload. The `enqueuedCount` in the response reports how
-// many were enqueued (0 if no flows are attached, or if all matching flows are
-// gated by a cooldown).
+// enqueues executions only for enabled, non-deleted, non-blocked flows attached to
+// this trigger, each receiving the same payload. Blocked routines are excluded
+// before device fan-out and create no skipped run; the optional `blockedFlowCount`
+// counts distinct routines excluded at admission, regardless of their device
+// count. The `enqueuedCount` in the response reports how many were enqueued (0 if
+// no flows are attached, or if all matching flows are gated by a cooldown).
 //
 // Payload validation:
 //
@@ -5730,18 +5771,13 @@ func (o *WorkflowAction) Delete(ctx context.Context, opts ...option.RequestOptio
 type Flow struct {
 	c *clientRef
 
-	id            string
-	state         objectState
-	ScheduledRuns *ScheduledRunManager
-	Actions       *FlowActions
-	State         *FlowState
+	id    string
+	state objectState
 }
 
 func newFlow(c *clientRef, id string) *Flow {
 	o := &Flow{c: c, id: id}
-	o.ScheduledRuns = newScheduledRunManager(o.c, o.id)
-	o.Actions = newFlowActions(o)
-	o.State = newFlowState(o)
+
 	return o
 }
 
@@ -5768,7 +5804,7 @@ func (o *Flow) String() string {
 	if o.Info() == nil {
 		return objectString("Flow", &o.id)
 	}
-	return objectString("Flow", &o.id, "name", o.Name())
+	return objectString("Flow", &o.id)
 }
 
 // Close disposes the object when this handle created it. Handles from Get, List,
@@ -5781,353 +5817,19 @@ func (o *Flow) Close(ctx context.Context, opts ...option.RequestOption) error {
 	return nil
 }
 
-// Refresh fetches the object and updates Info.
-func (o *Flow) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowGetResponse, error) {
-	res, err := o.c.api.Workflows.Flows.Get(ctx, o.id, opts...)
-	if err != nil {
-		return nil, err
-	}
-	o.state.setInfo(res, "data")
-	return res, nil
-}
-
-// Name reads name. It reads the last response without making a request.
-func (o *Flow) Name() string { return resultString(o.state.field("name")) }
-
-// Partially update a flow's settings — name, trigger binding, enabled state,
-// target devices, cooldown, or notifications; all fields are optional. The owner
-// can enable a routine directly with `enabled: true` or
-// `lifecycleStatus: "enabled"`, without verification; at least one step is
-// required. For the verified path used by agent deploys, use POST
-// /flows/{flowId}/verify then POST /flows/{flowId}/activate instead. Actions are
-// managed through the flow-actions endpoints, not here. Returns 404 if the flow
-// does not exist.
-func (o *Flow) Update(ctx context.Context, params mobilerun.WorkflowFlowUpdateParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowUpdateResponse, error) {
-	return o.c.api.Workflows.Flows.Update(ctx, o.id, params, opts...)
-}
-
-// Terminally archive a flow by its ID. Archived flows cannot be restored and are
-// hidden from customer reads. Repeating the request is idempotent for the owner.
-// Files saved by its runs are deleted with it.
-func (o *Flow) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowDeleteResponse, error) {
-	return o.c.api.Workflows.Flows.Delete(ctx, o.id, opts...)
-}
-
-// The verified activation path used by agent deploys: first run POST
-// /flows/{flowId}/verify, then activate the disabled flow only when the supplied
-// verification execution succeeded and the flow graph has not changed since
-// verification. Repeating activation is idempotent for an already-enabled flow.
-// Alternatively, the owner can enable a routine with at least one step directly
-// through PATCH /flows/{flowId} using `enabled: true` or
-// `lifecycleStatus: "enabled"`, without verification.
-func (o *Flow) Activate(ctx context.Context, params mobilerun.WorkflowFlowActivateParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowActivateResponse, error) {
-	return o.c.api.Workflows.Flows.Activate(ctx, o.id, params, opts...)
-}
-
-// Return the recording/delivery readiness for a flow (recording mode, whether
-// delivery can include the recording, whether a files.upload action exists, the
-// first direct OneDrive/Google Drive upload step if any) plus, per destination,
-// whether the flow owner has an active connection. Returns 404 if the flow does
-// not exist.
-func (o *Flow) DeliveryOptions(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowDeliveryOptionsResponse, error) {
-	return o.c.api.Workflows.Flows.DeliveryOptions(ctx, o.id, opts...)
-}
-
-// Simulate this flow firing without storing events, enqueuing jobs, or consuming
-// cooldown/rate-limit slots.
-//
-// Works for every trigger activation type:
-//
-//   - `event`: validates the payload against the event catalog schema and evaluates
-//     the trigger conditions.
-//   - `custom`: validates the payload against the custom payload schema (conditions
-//     do not apply).
-//   - `schedule`: validates the stored trigger payload and its step references, and
-//     reports the next fire time; request payload overrides are ignored.
-//
-// The response reports `wouldFire` — whether the flow would actually run right now
-// — alongside the gates that decide it (enabled, device attached, blocked,
-// cooldown). `rateLimited` is informational and is not folded into `wouldFire`.
-func (o *Flow) DryRun(ctx context.Context, params mobilerun.WorkflowFlowDryRunParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowDryRunResponse, error) {
-	return o.c.api.Workflows.Flows.DryRun(ctx, o.id, params, opts...)
-}
-
-// List self-healing repair episodes
-func (o *Flow) ListRepairs(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowListRepairsResponse, error) {
-	return o.c.api.Workflows.Flows.ListRepairs(ctx, o.id, opts...)
-}
-
-// Body: {document}. Preserves enabled state. Omitted settings preserves all stored
-// settings; present settings replaces them, with absent fields defaulted. Agent
-// routines require a new version deployed through the agent. Omitted description,
-// devices and trigger options clear their values. Shared triggers return
-// trigger_shared and agent-managed routines return routine_agent_managed (409);
-// shared action definitions are never modified. To enable a disabled routine with
-// at least one step, the owner can PATCH /flows/{flowId} with enabled: true or
-// lifecycleStatus: "enabled", without verification. For the verified path used by
-// agent deploys, call POST /flows/{flowId}/verify then POST
-// /flows/{flowId}/activate; activation requires a successful verification of the
-// current graph.
-func (o *Flow) ReplaceDocument(ctx context.Context, params mobilerun.WorkflowFlowReplaceDocumentParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowReplaceDocumentResponse, error) {
-	return o.c.api.Workflows.Flows.ReplaceDocument(ctx, o.id, params, opts...)
-}
-
-// Returns the canonical routine document, including delivery, recording, health,
-// cooldown, owner wake and scheduled inputs. Unsupported stored behavior returns
-// document_unsupported with JSON Pointer paths.
-func (o *Flow) GetDocument(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowGetDocumentResponse, error) {
-	return o.c.api.Workflows.Flows.GetDocument(ctx, o.id, opts...)
-}
-
-// Get a self-healing repair episode
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (o *Flow) GetRepair(ctx context.Context, episodeID string, opts ...option.RequestOption) (*mobilerun.WorkflowFlowGetRepairResponse, error) {
-	return o.c.api.Workflows.Flows.GetRepair(ctx, episodeID, mobilerun.WorkflowFlowGetRepairParams{FlowID: o.id}, opts...)
-}
-
-// Immediately enqueue one live execution on every device bound to the flow,
-// regardless of whether its trigger is event-based, custom, or scheduled. A
-// routine without steps is refused with 409 `flow_has_no_steps`.
-//
-// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
-// characters). The run identity is derived from the key, so a retry never starts a
-// second run. Replays with the same key and an identical body return the original
-// status and the original `executionIds`; a changed body under the same key
-// returns 422 `idempotency_key_reused`.
-func (o *Flow) Run(ctx context.Context, params mobilerun.WorkflowFlowRunParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowRunResponse, error) {
-	return o.c.api.Workflows.Flows.Run(ctx, o.id, params, opts...)
-}
-
-// Clear a flow's blocked status after fixing the underlying issue. Idempotent —
-// safe to call on already-healthy flows.
-func (o *Flow) Unblock(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowUnblockResponse, error) {
-	return o.c.api.Workflows.Flows.Unblock(ctx, o.id, opts...)
-}
-
-// Create a copy of an existing flow, including its actions and settings. The
-// optional body can override the new flow's `name` and target `deviceIds`. Returns
-// 404 if the source flow does not exist.
-//
-// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
-// characters). Replays with the same key and an identical body return the original
-// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
-//
-// Clone returns a Flow handle; the handle does not own cleanup.
-func (o *Flow) Clone(ctx context.Context, params mobilerun.WorkflowFlowCloneParams, opts ...option.RequestOption) (*Flow, error) {
-	res, err := o.c.api.Workflows.Flows.Clone(ctx, o.id, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return newFlow(o.c, objectID(res, "data.id")).withInfo(res, "data"), nil
-}
-
-// Performs a real verification run on a device.
-//
-// Run a bound, deduplicated **verification** of this flow on exactly one device as
-// a real run.
-//
-// Unlike a normal trigger firing, verification:
-//
-//   - runs a flow that is `enabled` OR `disabled` (an archived flow returns 404);
-//   - refuses routines without steps with 409 `flow_has_no_steps`;
-//   - targets one device (`deviceId`, or the single bound device);
-//   - is idempotent per `invocationId`: a repeat returns the existing run
-//     (`deduplicated: true`, HTTP 200) instead of enqueuing another (HTTP 202);
-//   - never mutates flow health, `lastTriggeredAt`, or the repair loop.
-//
-// Per-activation payload gate:
-//
-//   - `custom`: validates the payload against the custom payload schema (422 on
-//     failure).
-//   - `event`: validates the payload against the event catalog schema and evaluates
-//     the trigger conditions; a failing gate returns 409 `conditions_not_met` with
-//     the dry-run report.
-//   - `schedule`: uses the stored trigger payload as event.payload; request payload
-//     overrides are ignored.
-//
-// Verify returns a Execution handle; the handle does not own cleanup.
-func (o *Flow) Verify(ctx context.Context, params mobilerun.WorkflowFlowVerifyParams, opts ...option.RequestOption) (*Execution, error) {
-	res, err := o.c.api.Workflows.Flows.Verify(ctx, o.id, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	return newExecution(o.c, objectID(res, "data.executionId")).withInfo(res, "data"), nil
-}
-
-// FlowActions groups the actions methods of a Flow.
-type FlowActions struct {
-	o *Flow
-}
-
-func newFlowActions(o *Flow) *FlowActions {
-	n := &FlowActions{o: o}
-
-	return n
-}
-
-func (n *FlowActions) String() string { return objectString("FlowActions", nil) }
-
-// Return the ordered list of actions attached to a flow, including any nested
-// child actions. Returns 404 if the flow does not exist.
-func (n *FlowActions) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowActionListResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.Actions.List(ctx, o.id, opts...)
-}
-
-// Append a single action to a flow at the given `position`, optionally nesting it
-// under a `parentFlowActionId` or supplying its own `children`. Supports a
-// `nameOverride`, param `overrides`, and `continueOnError`. Returns 404 if the
-// flow does not exist.
-//
-// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
-// characters). Replays with the same key and an identical body return the original
-// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
-func (n *FlowActions) Add(ctx context.Context, params mobilerun.WorkflowFlowActionAddParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowActionAddResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.Actions.Add(ctx, o.id, params, opts...)
-}
-
-// Remove a single action from a flow by its `flowActionId`. Returns 404 if the
-// flow or flow action does not exist.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *FlowActions) Remove(ctx context.Context, flowActionID string, opts ...option.RequestOption) (*mobilerun.WorkflowFlowActionRemoveResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.Actions.Remove(ctx, flowActionID, mobilerun.WorkflowFlowActionRemoveParams{FlowID: o.id}, opts...)
-}
-
-// Replace a flow's entire action list with the supplied set (at least one
-// required). Each action references an `actionId` and a unique `position`, and may
-// include nested `children`, a `nameOverride`, param `overrides`, and a
-// `continueOnError` flag. Returns 404 if the flow does not exist.
-func (n *FlowActions) Replace(ctx context.Context, params mobilerun.WorkflowFlowActionReplaceParams, opts ...option.RequestOption) (*mobilerun.WorkflowFlowActionReplaceResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.Actions.Replace(ctx, o.id, params, opts...)
-}
-
-// FlowState groups the state methods of a Flow.
-type FlowState struct {
-	o *Flow
-}
-
-func newFlowState(o *Flow) *FlowState {
-	n := &FlowState{o: o}
-
-	return n
-}
-
-func (n *FlowState) String() string { return objectString("FlowState", nil) }
-
-// List the keys a routine has saved with `state.save`, with the metadata of each
-// key's newest version.
-func (n *FlowState) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowStateListResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.State.List(ctx, o.id, opts...)
-}
-
-// Delete every version of one state key. The next `state.load` of the key reports
-// `found: false`. Deleting an unknown key succeeds.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *FlowState) Delete(ctx context.Context, key string, opts ...option.RequestOption) (*mobilerun.WorkflowFlowStateDeleteResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.State.Delete(ctx, key, mobilerun.WorkflowFlowStateDeleteParams{FlowID: o.id}, opts...)
-}
-
-// Return the retained versions of one state key, newest first, including each
-// saved value. An unknown key returns an empty list.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *FlowState) ListVersions(ctx context.Context, key string, opts ...option.RequestOption) (*mobilerun.WorkflowFlowStateListVersionsResponse, error) {
-	o := n.o
-	return o.c.api.Workflows.Flows.State.ListVersions(ctx, key, mobilerun.WorkflowFlowStateListVersionsParams{FlowID: o.id}, opts...)
-}
-
-// ScheduledRun is a handle to one ScheduledRun.
-//
-// Field accessors read the last response (Info) without making a request.
-type ScheduledRun struct {
-	c      *clientRef
-	flowID string
-	id     string
-	state  objectState
-}
-
-func newScheduledRun(c *clientRef, flowID string, id string) *ScheduledRun {
-	o := &ScheduledRun{c: c, flowID: flowID, id: id}
-
-	return o
-}
-
-func (o *ScheduledRun) withInfo(info any, root string) *ScheduledRun {
-	o.state.setInfo(info, root)
-	return o
-}
-
-// ID returns the object ID.
-func (o *ScheduledRun) ID() string { return o.id }
-
-// Info returns the last response this handle saw, or nil for an unfetched handle.
-// Its dynamic type is the response type of the call that produced it.
-func (o *ScheduledRun) Info() any {
-	info, _ := o.state.snapshot()
-	return info
-}
-
-// InfoJSON returns the raw JSON of Info.
-func (o *ScheduledRun) InfoJSON() string { return rawJSON(o.Info()) }
-
-// String shows the class, ID and declared fields, never Info or the client.
-func (o *ScheduledRun) String() string {
-	if o.Info() == nil {
-		return objectString("ScheduledRun", &o.id)
-	}
-	return objectString("ScheduledRun", &o.id, "status", o.Status(), "runAt", o.RunAt())
-}
-
-// Close disposes the object when this handle created it. Handles from Get, List,
-// FromID or other methods never dispose; a second Close is a no-op. opts apply to
-// the dispose request.
-func (o *ScheduledRun) Close(ctx context.Context, opts ...option.RequestOption) error {
-	if !o.state.takeOwnership() {
-		return nil
-	}
-	return nil
-}
-
-// Status reads status. It reads only the last New/List snapshot without making a
-// request; FromID handles have no data.
-func (o *ScheduledRun) Status() string { return resultString(o.state.field("status")) }
-
-// RunAt reads runAt. It reads only the last New/List snapshot without making a
-// request; FromID handles have no data.
-func (o *ScheduledRun) RunAt() string { return resultString(o.state.field("runAt")) }
-
-// FlowID returns the bound Flow ID.
-func (o *ScheduledRun) FlowID() string { return o.flowID }
-
-// Cancel a planned flow run
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (o *ScheduledRun) Cancel(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowFlowScheduledRunCancelResponse, error) {
-	return o.c.api.Workflows.Flows.ScheduledRuns.Cancel(ctx, o.id, mobilerun.WorkflowFlowScheduledRunCancelParams{FlowID: o.flowID}, opts...)
-}
-
 // Execution is a handle to one Execution.
 //
 // Field accessors read the last response (Info) without making a request.
 type Execution struct {
 	c *clientRef
 
-	id          string
-	state       objectState
-	Screenshots *ExecutionScreenshots
+	id    string
+	state objectState
 }
 
 func newExecution(c *clientRef, id string) *Execution {
 	o := &Execution{c: c, id: id}
-	o.Screenshots = newExecutionScreenshots(o)
+
 	return o
 }
 
@@ -6154,7 +5856,7 @@ func (o *Execution) String() string {
 	if o.Info() == nil {
 		return objectString("Execution", &o.id)
 	}
-	return objectString("Execution", &o.id, "status", o.Status())
+	return objectString("Execution", &o.id)
 }
 
 // Close disposes the object when this handle created it. Handles from Get, List,
@@ -6165,48 +5867,6 @@ func (o *Execution) Close(ctx context.Context, opts ...option.RequestOption) err
 		return nil
 	}
 	return nil
-}
-
-// Refresh fetches the object and updates Info.
-func (o *Execution) Refresh(ctx context.Context, params mobilerun.WorkflowExecutionGetParams, opts ...option.RequestOption) (*mobilerun.WorkflowExecutionGetResponse, error) {
-	res, err := o.c.api.Workflows.Executions.Get(ctx, o.id, params, opts...)
-	if err != nil {
-		return nil, err
-	}
-	o.state.setInfo(res, "data")
-	return res, nil
-}
-
-// Status reads status. It reads the last response without making a request.
-func (o *Execution) Status() string { return resultString(o.state.field("status")) }
-
-// Stops the execution between steps and marks it cancelled. Idempotent-ish:
-// already-terminal executions return 409.
-func (o *Execution) Abort(ctx context.Context, opts ...option.RequestOption) (*mobilerun.WorkflowExecutionAbortResponse, error) {
-	return o.c.api.Workflows.Executions.Abort(ctx, o.id, opts...)
-}
-
-// ExecutionScreenshots groups the screenshots methods of a Execution.
-type ExecutionScreenshots struct {
-	o *Execution
-}
-
-func newExecutionScreenshots(o *Execution) *ExecutionScreenshots {
-	n := &ExecutionScreenshots{o: o}
-
-	return n
-}
-
-func (n *ExecutionScreenshots) String() string { return objectString("ExecutionScreenshots", nil) }
-
-// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
-// captured during this execution. Owner-gated: 404 if the execution or the
-// screenshot does not belong to the caller.
-//
-// The object layer sets executionId; values for it in params are replaced.
-func (n *ExecutionScreenshots) Get(ctx context.Context, screenshotID string, opts ...option.RequestOption) error {
-	o := n.o
-	return o.c.api.Workflows.Executions.Screenshots.Get(ctx, screenshotID, mobilerun.WorkflowExecutionScreenshotGetParams{ExecutionID: o.id}, opts...)
 }
 
 // info is the last create/get snapshot and may contain the create-time secret.
@@ -6733,7 +6393,10 @@ func (o *RoutineFile) Delete(ctx context.Context, opts ...option.RequestOption) 
 }
 
 // Redirects (302) to a time-limited (at most 5 minutes) download URL for the file.
-// 404 when the file does not exist or belongs to someone else.
+// 404 `file_not_found` when the file does not exist or belongs to someone else;
+// 410 `file_gone` when it existed and is no longer available; 503
+// `storage_unavailable` (with `Retry-After`) when storage cannot answer now,
+// `storage_not_configured` (no `Retry-After`) when storage is not set up.
 //
 // Download returns the raw response bytes.
 func (o *RoutineFile) Download(ctx context.Context, opts ...option.RequestOption) ([]byte, error) {
@@ -6746,99 +6409,745 @@ func (o *RoutineFile) Download(ctx context.Context, opts ...option.RequestOption
 	return body, nil
 }
 
-// AgentFile is a handle to one AgentFile.
+// Routine is a handle to one Routine.
 //
 // Field accessors read the last response (Info) without making a request.
-type AgentFile struct {
+type Routine struct {
 	c *clientRef
 
-	id    string
-	state objectState
+	id            string
+	state         objectState
+	Runs          *RoutineRuns
+	Batches       *RoutineBatches
+	ScheduledRuns *RoutineScheduledRuns
+	State         *RoutineState
+	Actions       *RoutineActions
+	Delivery      *RoutineDelivery
+	Repairs       *RoutineRepairs
+	Document      *RoutineDocument
 }
 
-func newAgentFile(c *clientRef, id string) *AgentFile {
-	o := &AgentFile{c: c, id: id}
-
+func newRoutine(c *clientRef, id string) *Routine {
+	o := &Routine{c: c, id: id}
+	o.Runs = newRoutineRuns(o)
+	o.Batches = newRoutineBatches(o)
+	o.ScheduledRuns = newRoutineScheduledRuns(o)
+	o.State = newRoutineState(o)
+	o.Actions = newRoutineActions(o)
+	o.Delivery = newRoutineDelivery(o)
+	o.Repairs = newRoutineRepairs(o)
+	o.Document = newRoutineDocument(o)
 	return o
 }
 
-func (o *AgentFile) withInfo(info any, root string) *AgentFile {
+func (o *Routine) withInfo(info any, root string) *Routine {
 	o.state.setInfo(info, root)
 	return o
 }
 
 // ID returns the object ID.
-func (o *AgentFile) ID() string { return o.id }
+func (o *Routine) ID() string { return o.id }
 
 // Info returns the last response this handle saw, or nil for an unfetched handle.
 // Its dynamic type is the response type of the call that produced it.
-func (o *AgentFile) Info() any {
+func (o *Routine) Info() any {
 	info, _ := o.state.snapshot()
 	return info
 }
 
 // InfoJSON returns the raw JSON of Info.
-func (o *AgentFile) InfoJSON() string { return rawJSON(o.Info()) }
+func (o *Routine) InfoJSON() string { return rawJSON(o.Info()) }
 
 // String shows the class, ID and declared fields, never Info or the client.
-func (o *AgentFile) String() string {
+func (o *Routine) String() string {
 	if o.Info() == nil {
-		return objectString("AgentFile", &o.id)
+		return objectString("Routine", &o.id)
 	}
-	return objectString("AgentFile", &o.id, "filename", o.Filename(), "displayName", o.DisplayName())
+	return objectString("Routine", &o.id, "name", o.Name())
 }
 
 // Close disposes the object when this handle created it. Handles from Get, List,
 // FromID or other methods never dispose; a second Close is a no-op. opts apply to
 // the dispose request.
-func (o *AgentFile) Close(ctx context.Context, opts ...option.RequestOption) error {
+func (o *Routine) Close(ctx context.Context, opts ...option.RequestOption) error {
 	if !o.state.takeOwnership() {
 		return nil
 	}
 	return nil
 }
 
-// Filename reads filename. It reads only the last New/List snapshot without making
-// a request; FromID handles have no data.
-func (o *AgentFile) Filename() string { return resultString(o.state.field("filename")) }
-
-// DisplayName reads displayName. It reads only the last New/List snapshot without
-// making a request; FromID handles have no data.
-func (o *AgentFile) DisplayName() string { return resultString(o.state.field("displayName")) }
-
-// Partial update of `displayName` and/or `enabled`. Only files with `zone=skills`
-// are mutable; other zones return 422 `unsupported_zone`.
-func (o *AgentFile) Update(ctx context.Context, params mobilerun.FileUpdateParams, opts ...option.RequestOption) (*mobilerun.FileUpdateResponse, error) {
-	return o.c.api.Files.Update(ctx, o.id, params, opts...)
+// Refresh fetches the object and updates Info.
+func (o *Routine) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineGetResponse, error) {
+	res, err := o.c.api.Routines.Get(ctx, o.id, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o.state.setInfo(res, "data")
+	return res, nil
 }
 
-// Hard-delete a file.
-func (o *AgentFile) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.FileDeleteResponse, error) {
+// Name reads name. It reads the last response without making a request.
+func (o *Routine) Name() string { return resultString(o.state.field("name")) }
+
+// Partially update a flow's settings — name, trigger binding, enabled state,
+// target devices, cooldown, or notifications; all fields are optional. `trigger`
+// (same rules as PATCH /triggers/{triggerId}) and `actions` (same rules as PUT
+// /flows/{flowId}/actions) save the whole routine in one request: everything is
+// applied in one transaction, so a rejected part leaves the flow, trigger and
+// steps unchanged. A trigger shared with another routine is copied for this
+// routine before it is edited; the response `triggerId` is then the new trigger.
+// `trigger` and `triggerId` are mutually exclusive. The owner can enable a routine
+// directly with `enabled: true` or `lifecycleStatus: "enabled"`, without
+// verification; at least one step is required. For the verified path used by agent
+// deploys, use POST /flows/{flowId}/verify then POST /flows/{flowId}/activate
+// instead. Returns 404 if the flow does not exist.
+func (o *Routine) Update(ctx context.Context, params mobilerun.RoutineUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineUpdateResponse, error) {
+	return o.c.api.Routines.Update(ctx, o.id, params, opts...)
+}
+
+// Archives the routine.
+//
+// Terminally archive a flow by its ID. Archived flows cannot be restored and are
+// hidden from customer reads. Repeating the request is idempotent for the owner.
+// Files saved by its runs are deleted with it.
+func (o *Routine) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineDeleteResponse, error) {
+	return o.c.api.Routines.Delete(ctx, o.id, opts...)
+}
+
+// The verified activation path used by agent deploys: first run POST
+// /flows/{flowId}/verify, then activate the disabled flow only when the supplied
+// verification execution succeeded and the flow graph has not changed since
+// verification. A fresh successful verification also clears an existing block
+// atomically with activation after all bound devices pass the same existence check
+// as unblock. An unavailable device returns 400 still_broken and preserves the
+// block. A block or graph edit after verification began makes it stale. Repeating
+// activation is idempotent for an already-enabled healthy flow. Alternatively, the
+// owner can enable a routine with at least one step directly through PATCH
+// /flows/{flowId} using `enabled: true` or `lifecycleStatus: "enabled"`, without
+// verification.
+func (o *Routine) Activate(ctx context.Context, params mobilerun.RoutineActivateParams, opts ...option.RequestOption) (*mobilerun.RoutineActivateResponse, error) {
+	return o.c.api.Routines.Activate(ctx, o.id, params, opts...)
+}
+
+// Simulate this flow firing without storing events, enqueuing jobs, or consuming
+// cooldown/rate-limit slots.
+//
+// Checks referenced Serverless Functions for owner access and version usability. A
+// missing or not-ready function makes validation invalid and the manual test not
+// ready. A transient function-check dependency failure returns 503
+// service_unavailable.
+//
+// Works for every trigger activation type:
+//
+//   - `event`: validates the payload against the event catalog schema and evaluates
+//     the trigger conditions.
+//   - `custom`: validates the payload against the custom payload schema (conditions
+//     do not apply).
+//   - `schedule`: overlays request payload fields onto stored trigger inputs,
+//     validates the result and its step references, and reports the next fire time.
+//
+// The response reports `wouldFire` — whether the flow would actually run right now
+// — alongside the gates that decide it (enabled, device attached, blocked,
+// cooldown). `rateLimited` is informational and is not folded into `wouldFire`.
+func (o *Routine) DryRun(ctx context.Context, params mobilerun.RoutineDryRunParams, opts ...option.RequestOption) (*mobilerun.RoutineDryRunResponse, error) {
+	return o.c.api.Routines.DryRun(ctx, o.id, params, opts...)
+}
+
+// Immediately enqueue one live execution on every device bound to the flow,
+// regardless of whether its trigger is event-based, custom, or scheduled. A
+// routine without steps is refused with 409 `flow_has_no_steps`.
+//
+// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
+// characters). The run identity is derived from the key, so a retry never starts a
+// second run. Replays with the same key and an identical body return the original
+// status and the original `executionIds`; a changed body under the same key
+// returns 422 `idempotency_key_reused`.
+func (o *Routine) Run(ctx context.Context, params mobilerun.RoutineRunParams, opts ...option.RequestOption) (*mobilerun.RoutineRunResponse, error) {
+	return o.c.api.Routines.Run(ctx, o.id, params, opts...)
+}
+
+// Clear a flow's blocked status after fixing the underlying issue. Idempotent: a
+// non-blocked flow is returned unchanged, preserving failure evidence and
+// timestamps without function or device preflight.
+func (o *Routine) Unblock(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineUnblockResponse, error) {
+	return o.c.api.Routines.Unblock(ctx, o.id, opts...)
+}
+
+// Create a copy of an existing flow, including its actions and settings. The copy
+// gets its own copy of the trigger (same activation, schedule, timezone, event
+// type, conditions, payload schema and payload) with a new trigger id, so editing
+// one flow's trigger never changes the other. The optional body can override the
+// new flow's `name` and target `deviceIds`. Returns 404 if the source flow does
+// not exist.
+//
+// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
+// characters). Replays with the same key and an identical body return the original
+// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
+//
+// Clone returns a Routine handle; the handle does not own cleanup.
+func (o *Routine) Clone(ctx context.Context, params mobilerun.RoutineCloneParams, opts ...option.RequestOption) (*Routine, error) {
+	res, err := o.c.api.Routines.Clone(ctx, o.id, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutine(o.c, objectID(res, "data.id")).withInfo(res, "data"), nil
+}
+
+// Performs a real verification run on a device.
+//
+// Run a bound, deduplicated **verification** of this flow on exactly one device as
+// a real run.
+//
+// Unlike a normal trigger firing, verification:
+//
+//   - runs a flow that is `enabled` OR `disabled` (an archived flow returns 404);
+//   - refuses routines without steps with 409 `flow_has_no_steps`;
+//   - targets one device (`deviceId`, or the single bound device);
+//   - is idempotent per `invocationId`: a repeat returns the existing run
+//     (`deduplicated: true`, HTTP 200) instead of enqueuing another (HTTP 202);
+//   - never mutates flow health, `lastTriggeredAt`, or the repair loop.
+//
+// Per-activation payload gate:
+//
+//   - `custom`: validates the payload against the custom payload schema (422 on
+//     failure).
+//   - `event`: validates the payload against the event catalog schema and evaluates
+//     the trigger conditions; a failing gate returns 409 `conditions_not_met` with
+//     the dry-run report.
+//   - `schedule`: overlays request payload fields onto stored trigger inputs as
+//     event.payload for this run only.
+//
+// Verify returns a RoutineRun handle; the handle does not own cleanup.
+func (o *Routine) Verify(ctx context.Context, params mobilerun.RoutineVerifyParams, opts ...option.RequestOption) (*RoutineRun, error) {
+	res, err := o.c.api.Routines.Verify(ctx, o.id, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutineRun(o.c, objectID(res, "data.executionId")).withInfo(res, "data"), nil
+}
+
+// RoutineRuns groups the runs methods of a Routine.
+type RoutineRuns struct {
+	o *Routine
+}
+
+func newRoutineRuns(o *Routine) *RoutineRuns {
+	n := &RoutineRuns{o: o}
+
+	return n
+}
+
+func (n *RoutineRuns) String() string { return objectString("RoutineRuns", nil) }
+
+// Return aggregate execution metrics — total count, counts by status, average
+// duration, and the last execution time. Can be scoped by `flowId` (one or more
+// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineRuns) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Runs.Metrics(ctx, params, bindOptions(opts, binding{"flowId", "query", o.id})...)
+}
+
+// RoutineBatches groups the batches methods of a Routine.
+type RoutineBatches struct {
+	o *Routine
+}
+
+func newRoutineBatches(o *Routine) *RoutineBatches {
+	n := &RoutineBatches{o: o}
+
+	return n
+}
+
+func (n *RoutineBatches) String() string { return objectString("RoutineBatches", nil) }
+
+// Creates a batch: a queue of 1 to 1000 items, each run as one flow execution with
+// its own payload on a phone of the pool, at most `parallelism` at a time. A
+// failed item is retried up to `backoffLimitPerItem` times; `maxFailedItems` and
+// `activeDeadlineSeconds` stop the whole batch. Item payloads are validated like
+// the payload of Run now. Supports an optional Idempotency-Key; a replay returns
+// the current batch with the original 201 status.
+func (n *RoutineBatches) New(ctx context.Context, params mobilerun.RoutineBatchNewParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchNewResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Batches.New(ctx, o.id, params, opts...)
+}
+
+// Get a batch
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) Get(ctx context.Context, batchID string, opts ...option.RequestOption) (*mobilerun.RoutineBatchGetResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Batches.Get(ctx, batchID, mobilerun.RoutineBatchGetParams{FlowID: o.id}, opts...)
+}
+
+// Suspending stops new items and cancels the running attempts without using a
+// retry; resuming continues and restarts the deadline clock.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) Update(ctx context.Context, batchID string, params mobilerun.RoutineBatchUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchUpdateResponse, error) {
+	o := n.o
+	params.FlowID = o.id
+	return o.c.api.Routines.Batches.Update(ctx, batchID, params, opts...)
+}
+
+// Newest first. Filter with `status`.
+func (n *RoutineBatches) List(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.Batch], error) {
+	o := n.o
+	return o.c.api.Routines.Batches.List(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Newest first. Filter with `status`.
+func (n *RoutineBatches) ListAutoPaging(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.Batch] {
+	o := n.o
+	return o.c.api.Routines.Batches.ListAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Cancels the pending items and the running attempts. Cancelling an already
+// cancelled batch returns it unchanged.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) Cancel(ctx context.Context, batchID string, opts ...option.RequestOption) (*mobilerun.RoutineBatchCancelResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Batches.Cancel(ctx, batchID, mobilerun.RoutineBatchCancelParams{FlowID: o.id}, opts...)
+}
+
+// Ordered by item index. Filter with `status`; add current attempt results with
+// `include=result`.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) ListItems(ctx context.Context, batchID string, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.RoutineBatchListItemsResponse], error) {
+	o := n.o
+	params.FlowID = o.id
+	return o.c.api.Routines.Batches.ListItems(ctx, batchID, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Ordered by item index. Filter with `status`; add current attempt results with
+// `include=result`.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) ListItemsAutoPaging(ctx context.Context, batchID string, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.RoutineBatchListItemsResponse] {
+	o := n.o
+	params.FlowID = o.id
+	return o.c.api.Routines.Batches.ListItemsAutoPaging(ctx, batchID, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Streams one JSON object per item in index order, including unfinished items with
+// `result: null`. Only the current attempt is included. Step bodies above 256 KiB
+// use a response-cap marker; results above 1 MiB replace every step body with that
+// marker and set `result.truncated: true`. If file metadata is unavailable after
+// the response has started, the stream ends with an error; retry from the last
+// cursor. Results remain available while the batch exists.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatches) Results(ctx context.Context, batchID string, opts ...option.RequestOption) *jsonl.Stream[mobilerun.BatchItemWithResult] {
+	o := n.o
+	return o.c.api.Routines.Batches.ResultsStreaming(ctx, batchID, mobilerun.RoutineBatchResultsParams{FlowID: o.id}, opts...)
+}
+
+// RoutineScheduledRuns groups the scheduled_runs methods of a Routine.
+type RoutineScheduledRuns struct {
+	o *Routine
+}
+
+func newRoutineScheduledRuns(o *Routine) *RoutineScheduledRuns {
+	n := &RoutineScheduledRuns{o: o}
+
+	return n
+}
+
+func (n *RoutineScheduledRuns) String() string { return objectString("RoutineScheduledRuns", nil) }
+
+// Plan Run now for a future time, using the same devices, payload rules and
+// admission at fire time. A flow can have at most 100 scheduled runs. Supports an
+// optional Idempotency-Key; a replay returns the current scheduled run with the
+// original 201 status.
+func (n *RoutineScheduledRuns) New(ctx context.Context, params mobilerun.RoutineScheduledRunNewParams, opts ...option.RequestOption) (*mobilerun.RoutineScheduledRunNewResponse, error) {
+	o := n.o
+	return o.c.api.Routines.ScheduledRuns.New(ctx, o.id, params, opts...)
+}
+
+// Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
+// status=all to include terminal rows. Ordered by runAt ascending.
+func (n *RoutineScheduledRuns) List(ctx context.Context, params mobilerun.RoutineScheduledRunListParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.ScheduledRun], error) {
+	o := n.o
+	return o.c.api.Routines.ScheduledRuns.List(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
+// status=all to include terminal rows. Ordered by runAt ascending.
+func (n *RoutineScheduledRuns) ListAutoPaging(ctx context.Context, params mobilerun.RoutineScheduledRunListParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.ScheduledRun] {
+	o := n.o
+	return o.c.api.Routines.ScheduledRuns.ListAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Cancel a planned routine run
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineScheduledRuns) Cancel(ctx context.Context, scheduledRunID string, opts ...option.RequestOption) (*mobilerun.RoutineScheduledRunCancelResponse, error) {
+	o := n.o
+	return o.c.api.Routines.ScheduledRuns.Cancel(ctx, scheduledRunID, mobilerun.RoutineScheduledRunCancelParams{FlowID: o.id}, opts...)
+}
+
+// RoutineState groups the state methods of a Routine.
+type RoutineState struct {
+	o *Routine
+}
+
+func newRoutineState(o *Routine) *RoutineState {
+	n := &RoutineState{o: o}
+
+	return n
+}
+
+func (n *RoutineState) String() string { return objectString("RoutineState", nil) }
+
+// List the keys a routine has saved with `state.save`, with the metadata of each
+// key's newest version.
+func (n *RoutineState) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineStateListResponse, error) {
+	o := n.o
+	return o.c.api.Routines.State.List(ctx, o.id, opts...)
+}
+
+// Delete every version of one state key. The next `state.load` of the key reports
+// `found: false`. Deleting an unknown key succeeds.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineState) Delete(ctx context.Context, key string, opts ...option.RequestOption) (*mobilerun.RoutineStateDeleteResponse, error) {
+	o := n.o
+	return o.c.api.Routines.State.Delete(ctx, key, mobilerun.RoutineStateDeleteParams{FlowID: o.id}, opts...)
+}
+
+// Return the retained versions of one state key, newest first, including each
+// saved value. An unknown key returns an empty list.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineState) ListVersions(ctx context.Context, key string, opts ...option.RequestOption) (*mobilerun.RoutineStateListVersionsResponse, error) {
+	o := n.o
+	return o.c.api.Routines.State.ListVersions(ctx, key, mobilerun.RoutineStateListVersionsParams{FlowID: o.id}, opts...)
+}
+
+// RoutineActions groups the actions methods of a Routine.
+type RoutineActions struct {
+	o *Routine
+}
+
+func newRoutineActions(o *Routine) *RoutineActions {
+	n := &RoutineActions{o: o}
+
+	return n
+}
+
+func (n *RoutineActions) String() string { return objectString("RoutineActions", nil) }
+
+// Append a single action to a flow at the given `position`, optionally nesting it
+// under a `parentFlowActionId` or supplying its own `children`. Supports a
+// `nameOverride`, param `overrides`, and `continueOnError`. Returns 404 if the
+// flow does not exist.
+//
+// Supports an optional `Idempotency-Key` header (1-255 printable ASCII
+// characters). Replays with the same key and an identical body return the original
+// 201; a changed body under the same key returns 422 `idempotency_key_reused`.
+func (n *RoutineActions) New(ctx context.Context, params mobilerun.RoutineActionNewParams, opts ...option.RequestOption) (*mobilerun.RoutineActionNewResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Actions.New(ctx, o.id, params, opts...)
+}
+
+// Return the ordered list of actions attached to a flow, including any nested
+// child actions. Returns 404 if the flow does not exist.
+func (n *RoutineActions) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineActionListResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Actions.List(ctx, o.id, opts...)
+}
+
+// Remove a single action from a flow by its `flowActionId`. Returns 404 if the
+// flow or flow action does not exist.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineActions) Delete(ctx context.Context, flowActionID string, opts ...option.RequestOption) (*mobilerun.RoutineActionDeleteResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Actions.Delete(ctx, flowActionID, mobilerun.RoutineActionDeleteParams{FlowID: o.id}, opts...)
+}
+
+// Replace a flow's entire action list with the supplied set (at least one
+// required). Each action references an `actionId` and a unique `position`, and may
+// include nested `children`, a `nameOverride`, param `overrides`, and a
+// `continueOnError` flag. Returns 404 if the flow does not exist.
+func (n *RoutineActions) Replace(ctx context.Context, params mobilerun.RoutineActionReplaceParams, opts ...option.RequestOption) (*mobilerun.RoutineActionReplaceResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Actions.Replace(ctx, o.id, params, opts...)
+}
+
+// RoutineDelivery groups the delivery methods of a Routine.
+type RoutineDelivery struct {
+	o *Routine
+}
+
+func newRoutineDelivery(o *Routine) *RoutineDelivery {
+	n := &RoutineDelivery{o: o}
+
+	return n
+}
+
+func (n *RoutineDelivery) String() string { return objectString("RoutineDelivery", nil) }
+
+// Return the routine's global run rule: where a run delivers its artifacts, which
+// kinds (output, screenshot, recording, log), their formats, storage and
+// retention. `data` is null when the routine delivers nothing. The allowed values
+// are listed by GET /flows/{flowId}/delivery-options. Returns 404 if the flow does
+// not exist.
+func (n *RoutineDelivery) Get(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineDeliveryGetResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Delivery.Get(ctx, o.id, opts...)
+}
+
+// Partially update the routine's global run rule; omitted fields keep their value
+// and arrays are replaced as a whole. `destination` is required while delivery is
+// off, and `destination: null` switches delivery off, including the run log.
+// Values the destination does not accept (see GET
+// /flows/{flowId}/delivery-options) are refused with `delivery_invalid`, like the
+// `delivery` field of PATCH /flows/{flowId}, which maps onto the same rule.
+// Returns 404 if the flow does not exist.
+func (n *RoutineDelivery) Update(ctx context.Context, params mobilerun.RoutineDeliveryUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineDeliveryUpdateResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Delivery.Update(ctx, o.id, params, opts...)
+}
+
+// Return the recording/delivery readiness for a flow (recording mode, whether
+// delivery can include the recording, whether a files.upload action exists, the
+// first direct OneDrive/Google Drive upload step if any) plus, per destination,
+// whether the flow owner has an active connection. Returns 404 if the flow does
+// not exist.
+func (n *RoutineDelivery) Options(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineDeliveryOptionsResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Delivery.Options(ctx, o.id, opts...)
+}
+
+// RoutineRepairs groups the repairs methods of a Routine.
+type RoutineRepairs struct {
+	o *Routine
+}
+
+func newRoutineRepairs(o *Routine) *RoutineRepairs {
+	n := &RoutineRepairs{o: o}
+
+	return n
+}
+
+func (n *RoutineRepairs) String() string { return objectString("RoutineRepairs", nil) }
+
+// Get a self-healing repair episode
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineRepairs) Get(ctx context.Context, episodeID string, opts ...option.RequestOption) (*mobilerun.RoutineRepairGetResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Repairs.Get(ctx, episodeID, mobilerun.RoutineRepairGetParams{FlowID: o.id}, opts...)
+}
+
+// List self-healing repair episodes
+func (n *RoutineRepairs) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineRepairListResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Repairs.List(ctx, o.id, opts...)
+}
+
+// RoutineDocument groups the document methods of a Routine.
+type RoutineDocument struct {
+	o *Routine
+}
+
+func newRoutineDocument(o *Routine) *RoutineDocument {
+	n := &RoutineDocument{o: o}
+
+	return n
+}
+
+func (n *RoutineDocument) String() string { return objectString("RoutineDocument", nil) }
+
+// Returns the canonical routine document, including delivery, recording, health,
+// cooldown, owner wake and scheduled inputs. Unsupported stored behavior returns
+// document_unsupported with JSON Pointer paths.
+func (n *RoutineDocument) Get(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineDocumentGetResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Document.Get(ctx, o.id, opts...)
+}
+
+// Body: {document}. Preserves enabled state. Omitted settings preserves all stored
+// settings; present settings replaces them, with absent fields defaulted. Agent
+// routines require a new version deployed through the agent. Omitted description,
+// devices and trigger options clear their values. Shared triggers return
+// trigger_shared and agent-managed routines return routine_agent_managed (409);
+// shared action definitions are never modified. To enable a disabled routine with
+// at least one step, the owner can PATCH /flows/{flowId} with enabled: true or
+// lifecycleStatus: "enabled", without verification. For the verified path used by
+// agent deploys, call POST /flows/{flowId}/verify then POST
+// /flows/{flowId}/activate; activation requires a successful verification of the
+// current graph.
+func (n *RoutineDocument) Replace(ctx context.Context, params mobilerun.RoutineDocumentReplaceParams, opts ...option.RequestOption) (*mobilerun.RoutineDocumentReplaceResponse, error) {
+	o := n.o
+	return o.c.api.Routines.Document.Replace(ctx, o.id, params, opts...)
+}
+
+// RoutineRun is a handle to one RoutineRun.
+//
+// Field accessors read the last response (Info) without making a request.
+type RoutineRun struct {
+	c *clientRef
+
+	id    string
+	state objectState
+}
+
+func newRoutineRun(c *clientRef, id string) *RoutineRun {
+	o := &RoutineRun{c: c, id: id}
+
+	return o
+}
+
+func (o *RoutineRun) withInfo(info any, root string) *RoutineRun {
+	o.state.setInfo(info, root)
+	return o
+}
+
+// ID returns the object ID.
+func (o *RoutineRun) ID() string { return o.id }
+
+// Info returns the last response this handle saw, or nil for an unfetched handle.
+// Its dynamic type is the response type of the call that produced it.
+func (o *RoutineRun) Info() any {
+	info, _ := o.state.snapshot()
+	return info
+}
+
+// InfoJSON returns the raw JSON of Info.
+func (o *RoutineRun) InfoJSON() string { return rawJSON(o.Info()) }
+
+// String shows the class, ID and declared fields, never Info or the client.
+func (o *RoutineRun) String() string {
+	if o.Info() == nil {
+		return objectString("RoutineRun", &o.id)
+	}
+	return objectString("RoutineRun", &o.id, "status", o.Status())
+}
+
+// Close disposes the object when this handle created it. Handles from Get, List,
+// FromID or other methods never dispose; a second Close is a no-op. opts apply to
+// the dispose request.
+func (o *RoutineRun) Close(ctx context.Context, opts ...option.RequestOption) error {
+	if !o.state.takeOwnership() {
+		return nil
+	}
+	return nil
+}
+
+// Refresh fetches the object and updates Info.
+func (o *RoutineRun) Refresh(ctx context.Context, params mobilerun.RoutineRunGetParams, opts ...option.RequestOption) (*mobilerun.RoutineRunGetResponse, error) {
+	res, err := o.c.api.Routines.Runs.Get(ctx, o.id, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o.state.setInfo(res, "data")
+	return res, nil
+}
+
+// Status reads status. It reads the last response without making a request.
+func (o *RoutineRun) Status() string { return resultString(o.state.field("status")) }
+
+// Stops the execution between steps and marks it cancelled. Idempotent-ish:
+// already-terminal executions return 409.
+func (o *RoutineRun) Abort(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineRunAbortResponse, error) {
+	return o.c.api.Routines.Runs.Abort(ctx, o.id, opts...)
+}
+
+// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
+// captured during this execution. Owner-gated: 404 if the execution or the
+// screenshot does not belong to the caller.
+//
+// The object layer sets executionId; values for it in params are replaced.
+func (o *RoutineRun) Screenshot(ctx context.Context, screenshotID string, opts ...option.RequestOption) error {
+	return o.c.api.Routines.Runs.Screenshot(ctx, screenshotID, mobilerun.RoutineRunScreenshotParams{ExecutionID: o.id}, opts...)
+}
+
+// FileObject is a handle to one FileObject.
+//
+// Field accessors read the last response (Info) without making a request.
+type FileObject struct {
+	c *clientRef
+
+	id    string
+	state objectState
+}
+
+func newFileObject(c *clientRef, id string) *FileObject {
+	o := &FileObject{c: c, id: id}
+
+	return o
+}
+
+func (o *FileObject) withInfo(info any, root string) *FileObject {
+	o.state.setInfo(info, root)
+	return o
+}
+
+// ID returns the object ID.
+func (o *FileObject) ID() string { return o.id }
+
+// Info returns the last response this handle saw, or nil for an unfetched handle.
+// Its dynamic type is the response type of the call that produced it.
+func (o *FileObject) Info() any {
+	info, _ := o.state.snapshot()
+	return info
+}
+
+// InfoJSON returns the raw JSON of Info.
+func (o *FileObject) InfoJSON() string { return rawJSON(o.Info()) }
+
+// String shows the class, ID and declared fields, never Info or the client.
+func (o *FileObject) String() string {
+	if o.Info() == nil {
+		return objectString("FileObject", &o.id)
+	}
+	return objectString("FileObject", &o.id, "filename", o.Filename(), "status", o.Status())
+}
+
+// Close disposes the object when this handle created it. Handles from Get, List,
+// FromID or other methods never dispose; a second Close is a no-op. opts apply to
+// the dispose request.
+func (o *FileObject) Close(ctx context.Context, opts ...option.RequestOption) error {
+	if !o.state.takeOwnership() {
+		return nil
+	}
+	return nil
+}
+
+// Refresh fetches the object and updates Info.
+func (o *FileObject) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.FileGetResponse, error) {
+	res, err := o.c.api.Files.Get(ctx, o.id, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o.state.setInfo(res, "data")
+	return res, nil
+}
+
+// Filename reads filename. It reads the last response without making a request.
+func (o *FileObject) Filename() string { return resultString(o.state.field("filename")) }
+
+// Status reads status. It reads the last response without making a request.
+func (o *FileObject) Status() string { return resultString(o.state.field("status")) }
+
+// Idempotent deletion of one file the owner may delete (see `deletable`);
+// repeating returns 204. Object bytes are removed eventually.
+func (o *FileObject) Delete(ctx context.Context, opts ...option.RequestOption) error {
 	return o.c.api.Files.Delete(ctx, o.id, opts...)
 }
 
-// Soft-cancels an in-flight upload before confirm, transitioning it to expired and
-// deleting the underlying object. Only acts on `pending` uploads — refuses to
-// touch `ready` files, so confirmed files are never removed. Idempotent:
-// `{ cancelled: false }` if the file exists but is no longer pending.
-func (o *AgentFile) CancelPending(ctx context.Context, opts ...option.RequestOption) (*mobilerun.FileCancelPendingResponse, error) {
-	return o.c.api.Files.CancelPending(ctx, o.id, opts...)
-}
-
-// Confirm a file upload after validating the stored object with a server-side HEAD
-// request.
-func (o *AgentFile) Confirm(ctx context.Context, opts ...option.RequestOption) (*mobilerun.FileConfirmResponse, error) {
-	return o.c.api.Files.Confirm(ctx, o.id, opts...)
-}
-
-// Redirects to a short-lived presigned download URL. Missing, non-ready, and files
-// owned by another tenant all return the same 404 response.
+// Download file contents
 //
-// Download returns the raw response bytes.
-func (o *AgentFile) Download(ctx context.Context, opts ...option.RequestOption) ([]byte, error) {
+// Contents returns the raw response bytes.
+func (o *FileObject) Contents(ctx context.Context, opts ...option.RequestOption) ([]byte, error) {
 	var body []byte
 	var response *http.Response
-	err := o.c.api.Files.Download(ctx, o.id, append(opts, option.WithResponseBodyInto(&body), option.WithResponseInto(&response))...)
+	err := o.c.api.Files.Contents(ctx, o.id, append(opts, option.WithResponseBodyInto(&body), option.WithResponseInto(&response))...)
 	if err != nil {
 		return nil, err
 	}
@@ -6928,30 +7237,9 @@ func newAgentFiles(o *Agent) *AgentFiles {
 func (n *AgentFiles) String() string { return objectString("AgentFiles", nil) }
 
 // List the ready files of one agent, optionally filtered by zone.
-//
-// It returns the first page of AgentFile handles; ListAutoPaging iterates every
-// page.
-func (n *AgentFiles) List(ctx context.Context, params mobilerun.AgentFileListParams, opts ...option.RequestOption) (*ObjectPage[*AgentFile, *mobilerun.AgentFileListResponse], error) {
+func (n *AgentFiles) List(ctx context.Context, params mobilerun.AgentFileListParams, opts ...option.RequestOption) (*mobilerun.AgentFileListResponse, error) {
 	o := n.o
-	load := func() (*ObjectPage[*AgentFile, *mobilerun.AgentFileListResponse], error) {
-		pageOpts := opts
-		res, err := o.c.api.Agents.Files.List(ctx, o.id, params, pageOpts...)
-		if err != nil {
-			return nil, err
-		}
-		result := &ObjectPage[*AgentFile, *mobilerun.AgentFileListResponse]{Response: res}
-		for _, info := range objectRows(res, "files") {
-			result.Items = append(result.Items, newAgentFile(o.c, objectID(info, "fileId")).withInfo(info, ""))
-		}
-		return result, nil
-	}
-	return load()
-}
-
-// ListAutoPaging iterates the AgentFile handles of every page.
-func (n *AgentFiles) ListAutoPaging(ctx context.Context, params mobilerun.AgentFileListParams, opts ...option.RequestOption) *ObjectAutoPager[*AgentFile] {
-	page, err := n.List(ctx, params, opts...)
-	return newObjectAutoPager(page, err)
+	return o.c.api.Agents.Files.List(ctx, o.id, params, opts...)
 }
 
 // AgentConversations groups the conversations methods of a Agent.
@@ -7395,4 +7683,13 @@ func (n *PhoneNumberMessages) List(ctx context.Context, params mobilerun.NumberM
 func (n *PhoneNumberMessages) ListAutoPaging(ctx context.Context, params mobilerun.NumberMessageListParams, opts ...option.RequestOption) *ObjectAutoPager[*NumberMessage] {
 	page, err := n.List(ctx, params, opts...)
 	return newObjectAutoPager(page, err)
+}
+
+// Deletes one of the caller's messages. Inbound messages received on a BYO phone
+// are also removed from that phone; this takes one to three minutes, so the call
+// returns 202 and `deletion.state` shows the progress. A deleted message is no
+// longer returned by any read. The sender's own phone is never affected.
+func (n *PhoneNumberMessages) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.NumberMessageDeleteResponse, error) {
+	o := n.o
+	return o.c.api.Numbers.Messages.Delete(ctx, o.id, opts...)
 }
