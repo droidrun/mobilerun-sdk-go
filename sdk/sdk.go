@@ -1734,28 +1734,6 @@ func (m *FlowManager) FromID(id string) *Flow { return newFlow(m.c, id) }
 
 func (m *FlowManager) String() string { return objectString("FlowManager", nil) }
 
-// ScheduledRunManager creates, fetches and lists ScheduledRun handles.
-type ScheduledRunManager struct {
-	c      *clientRef
-	flowID string
-}
-
-func newScheduledRunManager(c *clientRef, flowID string) *ScheduledRunManager {
-	m := &ScheduledRunManager{c: c, flowID: flowID}
-
-	return m
-}
-
-// FromID returns an unfetched handle; it makes no request and has no Info.
-func (m *ScheduledRunManager) FromID(id string) *ScheduledRun {
-	return newScheduledRun(m.c, m.flowID, id)
-}
-
-func (m *ScheduledRunManager) String() string { return objectString("ScheduledRunManager", nil) }
-
-// FlowID returns the bound Flow ID.
-func (m *ScheduledRunManager) FlowID() string { return m.flowID }
-
 // ExecutionManager creates, fetches and lists Execution handles.
 type ExecutionManager struct {
 	c *clientRef
@@ -5793,14 +5771,13 @@ func (o *WorkflowAction) Delete(ctx context.Context, opts ...option.RequestOptio
 type Flow struct {
 	c *clientRef
 
-	id            string
-	state         objectState
-	ScheduledRuns *ScheduledRunManager
+	id    string
+	state objectState
 }
 
 func newFlow(c *clientRef, id string) *Flow {
 	o := &Flow{c: c, id: id}
-	o.ScheduledRuns = newScheduledRunManager(o.c, o.id)
+
 	return o
 }
 
@@ -5839,61 +5816,6 @@ func (o *Flow) Close(ctx context.Context, opts ...option.RequestOption) error {
 	}
 	return nil
 }
-
-// ScheduledRun is a handle to one ScheduledRun.
-//
-// Field accessors read the last response (Info) without making a request.
-type ScheduledRun struct {
-	c      *clientRef
-	flowID string
-	id     string
-	state  objectState
-}
-
-func newScheduledRun(c *clientRef, flowID string, id string) *ScheduledRun {
-	o := &ScheduledRun{c: c, flowID: flowID, id: id}
-
-	return o
-}
-
-func (o *ScheduledRun) withInfo(info any, root string) *ScheduledRun {
-	o.state.setInfo(info, root)
-	return o
-}
-
-// ID returns the object ID.
-func (o *ScheduledRun) ID() string { return o.id }
-
-// Info returns the last response this handle saw, or nil for an unfetched handle.
-// Its dynamic type is the response type of the call that produced it.
-func (o *ScheduledRun) Info() any {
-	info, _ := o.state.snapshot()
-	return info
-}
-
-// InfoJSON returns the raw JSON of Info.
-func (o *ScheduledRun) InfoJSON() string { return rawJSON(o.Info()) }
-
-// String shows the class, ID and declared fields, never Info or the client.
-func (o *ScheduledRun) String() string {
-	if o.Info() == nil {
-		return objectString("ScheduledRun", &o.id)
-	}
-	return objectString("ScheduledRun", &o.id)
-}
-
-// Close disposes the object when this handle created it. Handles from Get, List,
-// FromID or other methods never dispose; a second Close is a no-op. opts apply to
-// the dispose request.
-func (o *ScheduledRun) Close(ctx context.Context, opts ...option.RequestOption) error {
-	if !o.state.takeOwnership() {
-		return nil
-	}
-	return nil
-}
-
-// FlowID returns the bound Flow ID.
-func (o *ScheduledRun) FlowID() string { return o.flowID }
 
 // Execution is a handle to one Execution.
 //
