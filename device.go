@@ -30,6 +30,7 @@ import (
 // the [NewDeviceService] method instead.
 type DeviceService struct {
 	options         []option.RequestOption
+	IdleTimeout     DeviceIdleTimeoutService
 	Actions         DeviceActionService
 	Apps            DeviceAppService
 	Esim            DeviceEsimService
@@ -60,6 +61,7 @@ type DeviceService struct {
 func NewDeviceService(opts ...option.RequestOption) (r DeviceService) {
 	r = DeviceService{}
 	r.options = opts
+	r.IdleTimeout = NewDeviceIdleTimeoutService(opts...)
 	r.Actions = NewDeviceActionService(opts...)
 	r.Apps = NewDeviceAppService(opts...)
 	r.Esim = NewDeviceEsimService(opts...)
@@ -154,9 +156,9 @@ func (r *DeviceService) Count(ctx context.Context, opts ...option.RequestOption)
 	return res, err
 }
 
-// Returns a live snapshot of the device's spoofed identity, including model,
-// display, identifiers, and carrier. Devices without fingerprint support return an
-// unsupported-feature error.
+// Returns a live snapshot of the device profile that apps on the device see,
+// including model, display, identifiers, and carrier. Devices without fingerprint
+// support return an unsupported-feature error.
 func (r *DeviceService) Fingerprint(ctx context.Context, deviceID string, query DeviceFingerprintParams, opts ...option.RequestOption) (res *DeviceFingerprintResponse, err error) {
 	if !param.IsOmitted(query.XDeviceDisplayID) {
 		opts = append(opts, option.WithHeader("X-Device-Display-ID", fmt.Sprintf("%v", query.XDeviceDisplayID.Value)))
@@ -207,10 +209,12 @@ func (r *DeviceService) Reset(ctx context.Context, deviceID string, body DeviceR
 	return err
 }
 
-// Wakes a parked device: it first checks that the device can run again, then the
-// same device starts and per-minute billing resumes. On a device that is not
-// parked, the request does nothing. Unsupported intents return 400
-// DEVICE_TOOL_UNSUPPORTED.
+// Wakes a parked (`stopped`) device: it first checks that the device can run
+// again, then the same device starts and per-minute billing resumes. A device
+// still stopping (state `stopping`) is refused with 409 DEVICE_PARKING; retry once
+// it is `stopped`. A device held in maintenance is refused with 409
+// `DEVICE_IN_MAINTENANCE`; only an operator exits maintenance. Unsupported intents
+// return 400 DEVICE_TOOL_UNSUPPORTED.
 func (r *DeviceService) Resume(ctx context.Context, deviceID string, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
@@ -253,7 +257,10 @@ func (r *DeviceService) SetName(ctx context.Context, deviceID string, body Devic
 // nothing is billed until it is resumed. Hosted subscription devices refuse a new
 // park with 400 DEVICE_TOOL_UNSUPPORTED. Stop remains available for cleanup when
 // the device already targets stopped. Other devices require stop support;
-// unsupported intents return 400 DEVICE_TOOL_UNSUPPORTED.
+// unsupported intents return 400 DEVICE_TOOL_UNSUPPORTED. A customer stop is
+// refused with 409 DEVICE_PROVISIONING while the device is starting, resuming
+// (including while waiting for free capacity), or recovering after a reboot, reset
+// or self-heal; retry once it is `ready`.
 func (r *DeviceService) Stop(ctx context.Context, deviceID string, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
@@ -298,16 +305,17 @@ func (r *DeviceService) Terminate(ctx context.Context, deviceID string, body Dev
 
 // Sets the device's own idle stop setting and returns the updated device.
 // `minutes` between 5 and 240 sets a custom timeout; `0` turns the idle timer off
-// for this device; `null` removes the device's own setting, so the platform
-// default applies again (a pay-as-you-go device that can be stopped stops after
-// the default; other devices have no timer). Other values return 422. While a
-// timer is on, the device is stopped automatically (state `stopped`, `stopReason`
-// `IDLE_TIMEOUT`) once it has had no client activity for longer than that: API
-// tool calls, open stream/adb/browser/frida/port connections and a held lease all
-// count as activity, reading device state does not. Setting a custom timeout
-// requires a device whose capabilities report stop=true, otherwise 409; `0` and
-// `null` are always allowed. The response's `idleTimeoutMinutes` is the effective
-// timeout.
+// for this device; `null` removes the device's own setting, so the workspace
+// setting (PUT /devices/idle-timeout) applies, and without one the platform
+// default (a pay-as-you-go device that can be stopped stops after that; other
+// devices have no timer). The order is device, workspace, platform default. Other
+// values return 422. While a timer is on, the device is stopped automatically
+// (state `stopped`, `stopReason` `IDLE_TIMEOUT`) once it has had no client
+// activity for longer than that: API tool calls, open
+// stream/adb/browser/frida/port connections and a held lease all count as
+// activity, reading device state does not. Setting a custom timeout requires a
+// device whose capabilities report stop=true, otherwise 409; `0` and `null` are
+// always allowed. The response's `idleTimeoutMinutes` is the effective timeout.
 func (r *DeviceService) UpdateIdleTimeout(ctx context.Context, deviceID string, body DeviceUpdateIdleTimeoutParams, opts ...option.RequestOption) (res *Device, err error) {
 	opts = slices.Concat(r.options, opts)
 	if deviceID == "" {
@@ -351,25 +359,33 @@ type Device struct {
 	Type         string         `json:"type" api:"required"`
 	UpdatedAt    time.Time      `json:"updatedAt" api:"required" format:"date-time"`
 	// A URL to the JSON Schema for this object.
-	Schema          string `json:"$schema" format:"uri"`
-	BillingStrategy string `json:"billingStrategy"`
-	CreatedBy       string `json:"createdBy"`
-	// The platform default idle timeout this device uses when its own setting is
-	// cleared (PUT idle-timeout with minutes null). Omitted when no default applies to
-	// this device.
+	Schema string `json:"$schema" format:"uri"`
+	// How the device is billed: the mode resolved when the device was admitted (never
+	// auto). subscription: the device uses a slot from a subscription. minute: the
+	// device is billed for each minute it is ready.
+	//
+	// Any of "subscription", "minute".
+	BillingStrategy DeviceBillingStrategy `json:"billingStrategy"`
+	CreatedBy       string                `json:"createdBy"`
+	// The idle timeout this device gets when its own setting is cleared (PUT
+	// idle-timeout with minutes null): the workspace setting when it is set, otherwise
+	// the platform default. Omitted when that is off or does not apply to this device.
 	IdleTimeoutDefaultMinutes int64 `json:"idleTimeoutDefaultMinutes"`
 	// The effective idle timeout: minutes without client activity after which the
 	// device is stopped automatically (state stopped, stopReason IDLE_TIMEOUT). It is
-	// the device's own setting when one exists, otherwise the platform default for
+	// the device's own setting when one exists, otherwise the workspace setting (PUT
+	// /devices/idle-timeout), otherwise the platform default; the last two apply to
 	// pay-as-you-go (minute-billed) devices that can be stopped. Omitted while no idle
-	// timer applies (explicitly turned off, or no default for this device). Change it
-	// with PUT /devices/{deviceId}/idle-timeout.
+	// timer applies (explicitly turned off, or no workspace setting or default for
+	// this device). Change the device's own setting with PUT
+	// /devices/{deviceId}/idle-timeout.
 	IdleTimeoutMinutes int64 `json:"idleTimeoutMinutes"`
 	// Where idleTimeoutMinutes comes from: device = the device's own setting (also
-	// when it is off), default = the platform default. Omitted when no idle timer can
-	// apply.
+	// when it is off), workspace = the workspace setting (also when it is off),
+	// default = the platform default. The order is device, workspace, platform
+	// default. Omitted when no idle timer can apply.
 	//
-	// Any of "device", "default".
+	// Any of "device", "workspace", "default".
 	IdleTimeoutSource DeviceIdleTimeoutSource `json:"idleTimeoutSource"`
 	// When the device last had client activity (RFC 3339). Tracked only while the idle
 	// timer is on, to about one minute of precision; omitted otherwise.
@@ -386,7 +402,11 @@ type Device struct {
 	// When devices-api recorded the stop reason (RFC 3339). Present only while state
 	// is stopped and a reason is recorded.
 	StopReasonAt time.Time `json:"stopReasonAt" format:"date-time"`
-	StreamToken  string    `json:"streamToken"`
+	// Deprecated: mint a short-lived stream token with client.streamTokens.create
+	// (POST /v1/identity/stream-keys) instead.
+	//
+	// Deprecated: deprecated
+	StreamToken string `json:"streamToken"`
 	// Deprecated: use ownerId/createdBy.
 	//
 	// Deprecated: deprecated
@@ -438,14 +458,26 @@ const (
 	DevicePlatformIos     DevicePlatform = "ios"
 )
 
+// How the device is billed: the mode resolved when the device was admitted (never
+// auto). subscription: the device uses a slot from a subscription. minute: the
+// device is billed for each minute it is ready.
+type DeviceBillingStrategy string
+
+const (
+	DeviceBillingStrategySubscription DeviceBillingStrategy = "subscription"
+	DeviceBillingStrategyMinute       DeviceBillingStrategy = "minute"
+)
+
 // Where idleTimeoutMinutes comes from: device = the device's own setting (also
-// when it is off), default = the platform default. Omitted when no idle timer can
-// apply.
+// when it is off), workspace = the workspace setting (also when it is off),
+// default = the platform default. The order is device, workspace, platform
+// default. Omitted when no idle timer can apply.
 type DeviceIdleTimeoutSource string
 
 const (
-	DeviceIdleTimeoutSourceDevice  DeviceIdleTimeoutSource = "device"
-	DeviceIdleTimeoutSourceDefault DeviceIdleTimeoutSource = "default"
+	DeviceIdleTimeoutSourceDevice    DeviceIdleTimeoutSource = "device"
+	DeviceIdleTimeoutSourceWorkspace DeviceIdleTimeoutSource = "workspace"
+	DeviceIdleTimeoutSourceDefault   DeviceIdleTimeoutSource = "default"
 )
 
 // Why the device was last stopped. Present only while state is stopped; clients
@@ -570,7 +602,7 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 	Fingerprint         bool `json:"fingerprint" api:"required"`
 	Frida               bool `json:"frida" api:"required"`
 	Geo                 bool `json:"geo" api:"required"`
-	HumanTouch          bool `json:"humanTouch" api:"required"`
+	Humanize            bool `json:"humanize" api:"required"`
 	IdentityReset       bool `json:"identityReset" api:"required"`
 	Language            bool `json:"language" api:"required"`
 	Logcat              bool `json:"logcat" api:"required"`
@@ -581,10 +613,10 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 	Reset               bool `json:"reset" api:"required"`
 	// Any of "proxy", "location", "locale", "timezone".
 	ResetPreserve     []string `json:"resetPreserve" api:"required"`
+	SetFingerprint    bool     `json:"setFingerprint" api:"required"`
 	SetGeo            bool     `json:"setGeo" api:"required"`
 	SetTime           bool     `json:"setTime" api:"required"`
 	Shell             bool     `json:"shell" api:"required"`
-	Spoofing          bool     `json:"spoofing" api:"required"`
 	Stop              bool     `json:"stop" api:"required"`
 	Stream            bool     `json:"stream" api:"required"`
 	Telephony         bool     `json:"telephony" api:"required"`
@@ -606,7 +638,7 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 		Fingerprint             respjson.Field
 		Frida                   respjson.Field
 		Geo                     respjson.Field
-		HumanTouch              respjson.Field
+		Humanize                respjson.Field
 		IdentityReset           respjson.Field
 		Language                respjson.Field
 		Logcat                  respjson.Field
@@ -616,10 +648,10 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 		Recording               respjson.Field
 		Reset                   respjson.Field
 		ResetPreserve           respjson.Field
+		SetFingerprint          respjson.Field
 		SetGeo                  respjson.Field
 		SetTime                 respjson.Field
 		Shell                   respjson.Field
-		Spoofing                respjson.Field
 		Stop                    respjson.Field
 		Stream                  respjson.Field
 		Telephony               respjson.Field
@@ -668,10 +700,11 @@ type DeviceNewParams struct {
 	// Profile ID to use as device spec
 	ProfileID param.Opt[string] `query:"profileId,omitzero" json:"-"`
 	// Optional device template, e.g. onboarding. The device gets the template's
-	// Android version and preinstalled apps and is ready in seconds when a prepared
-	// phone is available; otherwise it boots with the same setup. Country, name and
-	// proxy still come from this request. Cannot be combined with profileId, apps or
-	// androidVersion. Omit it to create from the request alone.
+	// Android version, preinstalled apps and, if the template sets one, its country,
+	// and is ready in seconds when a prepared phone is available; otherwise it boots
+	// with the same setup. Name and proxy still come from this request, and a country
+	// in the request body overrides the template's. Cannot be combined with profileId,
+	// apps or androidVersion. Omit it to create from the request alone.
 	Template param.Opt[string] `query:"template,omitzero" json:"-"`
 	// Billing mode. 'auto' tries subscription first, then minute billing if no
 	// subscription entitlement exists or all subscription slots are in use, provided
@@ -754,11 +787,12 @@ type DeviceListParams struct {
 	// ID starts with it. Combined with all other filters.
 	Search param.Opt[string] `query:"search,omitzero" json:"-"`
 	// Filter by current device state. Comma-separated (state=ready,stopped). Defaults
-	// to every state except terminated and unknown, so stopped and maintenance devices
-	// are listed; pass state=terminated or state=unknown to see those.
+	// to every state except terminated and unknown, so stopping, stopped and
+	// maintenance devices are listed; pass state=terminated or state=unknown to see
+	// those.
 	//
 	// Any of "creating", "assigned", "ready", "rebooting", "migrating", "resetting",
-	// "terminated", "maintenance", "stopped", "unknown".
+	// "terminated", "maintenance", "stopping", "stopped", "unknown".
 	State []string `query:"state,omitzero" json:"-"`
 	// Any of "id", "createdAt", "updatedAt", "assignedAt", "gridPosition".
 	OrderBy DeviceListParamsOrderBy `query:"orderBy,omitzero" json:"-"`
@@ -872,7 +906,7 @@ func (r *DeviceSetNameParams) UnmarshalJSON(data []byte) error {
 
 type DeviceSummaryParams struct {
 	// Any of "creating", "assigned", "ready", "rebooting", "migrating", "resetting",
-	// "terminated", "maintenance", "stopped", "unknown".
+	// "terminated", "maintenance", "stopping", "stopped", "unknown".
 	State []string `query:"state,omitzero" json:"-"`
 	paramObj
 }
@@ -902,8 +936,9 @@ func (r *DeviceTerminateParams) UnmarshalJSON(data []byte) error {
 type DeviceUpdateIdleTimeoutParams struct {
 	// Minutes without client activity after which the device is stopped automatically:
 	// 5 to 240 sets a custom timeout, 0 turns the idle timer off for this device, null
-	// removes the device's own setting so the platform default applies again (if any).
-	// 1 to 4 are rejected.
+	// removes the device's own setting, so the workspace setting applies (PUT
+	// /devices/idle-timeout), and without one the platform default (if any). 1 to 4
+	// are rejected.
 	Minutes param.Opt[int64] `json:"minutes,omitzero" api:"required"`
 	paramObj
 }

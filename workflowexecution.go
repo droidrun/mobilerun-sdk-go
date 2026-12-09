@@ -44,6 +44,8 @@ func NewWorkflowExecutionService(opts ...option.RequestOption) (r WorkflowExecut
 // Fetch a single flow execution by its ID, including its status, kind, result or
 // error, and start/finish timestamps. Add `include=input` to get what each step
 // ran with. Returns 404 if no execution matches.
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionService) Get(ctx context.Context, executionID string, query WorkflowExecutionGetParams, opts ...option.RequestOption) (res *WorkflowExecutionGetResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if executionID == "" {
@@ -55,10 +57,14 @@ func (r *WorkflowExecutionService) Get(ctx context.Context, executionID string, 
 	return res, err
 }
 
-// Return a paginated history of flow executions. Supports filtering by `flowId`,
-// `triggerId`, `invocationId` (the client/verify key), `status`, `kind` (one or
-// more execution kinds), and a `from`/`to` time range, plus free-text `search` and
-// ordering by startedAt, finishedAt, or status.
+// Return a paginated history of flow executions. Supports filtering by `flowId`
+// (one or more flows), `agentId`, `triggerId`, `invocationId` (the client/verify
+// key), `status`, `kind` (one or more execution kinds), and a `from`/`to` time
+// range, plus free-text `search` and ordering by startedAt, finishedAt, or status.
+// With `perFlow` the newest executions of each listed flow come back in one read
+// without pagination (one page: `page` 1, `total` equals the item count).
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionService) List(ctx context.Context, query WorkflowExecutionListParams, opts ...option.RequestOption) (res *pagination.Page[WorkflowExecutionListResponse], err error) {
 	var raw *http.Response
 	opts = slices.Concat(r.options, opts)
@@ -76,16 +82,22 @@ func (r *WorkflowExecutionService) List(ctx context.Context, query WorkflowExecu
 	return res, nil
 }
 
-// Return a paginated history of flow executions. Supports filtering by `flowId`,
-// `triggerId`, `invocationId` (the client/verify key), `status`, `kind` (one or
-// more execution kinds), and a `from`/`to` time range, plus free-text `search` and
-// ordering by startedAt, finishedAt, or status.
+// Return a paginated history of flow executions. Supports filtering by `flowId`
+// (one or more flows), `agentId`, `triggerId`, `invocationId` (the client/verify
+// key), `status`, `kind` (one or more execution kinds), and a `from`/`to` time
+// range, plus free-text `search` and ordering by startedAt, finishedAt, or status.
+// With `perFlow` the newest executions of each listed flow come back in one read
+// without pagination (one page: `page` 1, `total` equals the item count).
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionService) ListAutoPaging(ctx context.Context, query WorkflowExecutionListParams, opts ...option.RequestOption) *pagination.PageAutoPager[WorkflowExecutionListResponse] {
 	return pagination.NewPageAutoPager(r.List(ctx, query, opts...))
 }
 
 // Stops the execution between steps and marks it cancelled. Idempotent-ish:
 // already-terminal executions return 409.
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionService) Abort(ctx context.Context, executionID string, opts ...option.RequestOption) (res *WorkflowExecutionAbortResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if executionID == "" {
@@ -98,8 +110,10 @@ func (r *WorkflowExecutionService) Abort(ctx context.Context, executionID string
 }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
-// and a `from`/`to` time range.
+// duration, and the last execution time. Can be scoped by `flowId` (one or more
+// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionService) GetMetrics(ctx context.Context, query WorkflowExecutionGetMetricsParams, opts ...option.RequestOption) (res *WorkflowExecutionGetMetricsResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "executions/metrics"
@@ -126,8 +140,20 @@ func (r *WorkflowExecutionGetResponse) UnmarshalJSON(data []byte) error {
 type WorkflowExecutionGetResponseData struct {
 	ID string `json:"id" api:"required" format:"uuid"`
 	// Current agent assignment of the owner-scoped parent flow; null when unassigned.
-	AgentID   string `json:"agentId" api:"required" format:"uuid"`
-	CreatedBy string `json:"createdBy" api:"required" format:"uuid"`
+	AgentID string `json:"agentId" api:"required" format:"uuid"`
+	// Any of "artifact_limit_reached", "files_unavailable".
+	ArtifactIssues []string `json:"artifactIssues" api:"required"`
+	// Every file of this run: the files the steps produced, the uploads and agent
+	// outputs of runs from before artifacts (`output`, no `stepId`, listed once), and
+	// the legacy screenshots of runs that stored them before screenshots became Files.
+	// Those come after the other artifacts in the order of `files`; screenshots follow
+	// in capture order.
+	Artifacts []WorkflowExecutionGetResponseDataArtifact `json:"artifacts" api:"required"`
+	// Flow batch this execution ran an item of; null for every other run.
+	BatchID string `json:"batchId" api:"required" format:"uuid"`
+	// Index of the batch item this execution ran; null when `batchId` is null.
+	BatchItemIndex int64  `json:"batchItemIndex" api:"required"`
+	CreatedBy      string `json:"createdBy" api:"required" format:"uuid"`
 	// OneDrive/Google Drive delivery lifecycle for this run's recording, file, and
 	// screenshot uploads, ordered by startedAt. Empty when the flow has no delivery
 	// configured.
@@ -135,11 +161,16 @@ type WorkflowExecutionGetResponseData struct {
 	// Device this execution targets (the job's deviceId). Null for device-less
 	// (event-only) runs.
 	DeviceID string `json:"deviceId" api:"required" format:"uuid"`
-	Error    string `json:"error" api:"required"`
-	EventID  string `json:"eventId" api:"required" format:"uuid"`
-	// Files produced by files.upload steps, plus files an agent.run step reported on
-	// its terminal response (agent-created output or a workflow upload minted during
-	// the turn); derived server-side at read time.
+	// When the execution was enqueued; fixed for the life of the execution. Null on
+	// executions created before this field was recorded.
+	EnqueuedAt time.Time `json:"enqueuedAt" api:"required" format:"date-time"`
+	Error      string    `json:"error" api:"required"`
+	EventID    string    `json:"eventId" api:"required" format:"uuid"`
+	// Deprecated: use artifacts. Files produced by files.upload steps, plus files an
+	// agent.run step reported on its terminal response (agent-created output or a
+	// workflow upload minted during the turn); derived server-side at read time.
+	//
+	// Deprecated: deprecated
 	Files      []WorkflowExecutionGetResponseDataFile `json:"files" api:"required"`
 	FinishedAt time.Time                              `json:"finishedAt" api:"required" format:"date-time"`
 	FlowID     string                                 `json:"flowId" api:"required" format:"uuid"`
@@ -161,17 +192,38 @@ type WorkflowExecutionGetResponseData struct {
 	// Whole-flow recordings use -1 for every coordinate.
 	Recordings []WorkflowExecutionGetResponseDataRecording `json:"recordings" api:"required"`
 	Repair     WorkflowExecutionGetResponseDataRepair      `json:"repair" api:"required"`
-	// Screenshots captured by tasks.run/agent.run steps and saved by scripts into the
-	// flow screenshots recording (source recording), ordered by seq. Image bytes are
-	// never returned here — fetch a fresh signed URL via GET
+	// Deprecated: use artifacts. Compatibility projection of legacy screenshots and
+	// screenshot artifacts, ordered by seq. Use artifacts for File metadata. Image
+	// bytes are never returned here — fetch a fresh signed URL via GET
 	// /executions/{id}/screenshots/{screenshotId}.
+	//
+	// Deprecated: deprecated
 	Screenshots []WorkflowExecutionGetResponseDataScreenshot `json:"screenshots" api:"required"`
-	StartedAt   time.Time                                    `json:"startedAt" api:"required" format:"date-time"`
+	// When the execution started running. Null while it waits and for an execution
+	// that never started.
+	StartedAt time.Time `json:"startedAt" api:"required" format:"date-time"`
 	// Any of "pending", "running", "success", "failed", "cancelled", "skipped",
 	// "invalid".
-	Status      string `json:"status" api:"required"`
+	Status string `json:"status" api:"required"`
+	// True once the execution can no longer change status (success, failed, cancelled,
+	// skipped or invalid).
+	Terminal    bool   `json:"terminal" api:"required"`
 	TriggerID   string `json:"triggerId" api:"required" format:"uuid"`
 	TriggerName string `json:"triggerName" api:"required"`
+	// Why a pending run has not started yet: the current phone state when the phone is
+	// busy, otherwise the last reason the dispatcher observed (may lag up to one
+	// dispatcher pass); null for every other execution. starting: a phone is being
+	// prepared, a start is being given back, or the job is submitted. phone_busy: the
+	// phone this execution needs is running another execution or held by another task.
+	// previous_run_active: an earlier run of the same flow is still active.
+	// phone_not_ready: the phone was last observed not ready and is retried shortly.
+	// no_free_phone: every phone of the batch pool was last observed busy.
+	// repair_in_progress: the flow was last observed being repaired. batch_paused: the
+	// batch was last observed not admitting runs. queued: waiting its turn.
+	//
+	// Any of "starting", "phone_busy", "previous_run_active", "phone_not_ready",
+	// "no_free_phone", "repair_in_progress", "batch_paused", "queued".
+	WaitingReason string `json:"waitingReason" api:"required"`
 	// Opaque result blob ({ steps: [...] } or historical dry-run { actions: [...] }).
 	// Steps and nested loop/action children carry `uses` (authored step name,
 	// including hidden executable steps; null when unavailable). Admin execution list
@@ -182,15 +234,21 @@ type WorkflowExecutionGetResponseData struct {
 	// string (e.g. success/failed/stopped); it is optional and absent on older
 	// executions, so clients must not assume its presence. With `include=input` on the
 	// detail request each step (loop children included) also carries `input`; see that
-	// parameter.
+	// parameter. Function steps carry `marketplace`: true when the run belongs to a
+	// function of another organisation.
 	Result any `json:"result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID                respjson.Field
 		AgentID           respjson.Field
+		ArtifactIssues    respjson.Field
+		Artifacts         respjson.Field
+		BatchID           respjson.Field
+		BatchItemIndex    respjson.Field
 		CreatedBy         respjson.Field
 		Deliveries        respjson.Field
 		DeviceID          respjson.Field
+		EnqueuedAt        respjson.Field
 		Error             respjson.Field
 		EventID           respjson.Field
 		Files             respjson.Field
@@ -207,8 +265,10 @@ type WorkflowExecutionGetResponseData struct {
 		Screenshots       respjson.Field
 		StartedAt         respjson.Field
 		Status            respjson.Field
+		Terminal          respjson.Field
 		TriggerID         respjson.Field
 		TriggerName       respjson.Field
+		WaitingReason     respjson.Field
 		Result            respjson.Field
 		ExtraFields       map[string]respjson.Field
 		raw               string
@@ -218,6 +278,114 @@ type WorkflowExecutionGetResponseData struct {
 // Returns the unmodified JSON received from the API
 func (r WorkflowExecutionGetResponseData) RawJSON() string { return r.JSON.raw }
 func (r *WorkflowExecutionGetResponseData) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type WorkflowExecutionGetResponseDataArtifact struct {
+	// The stored file as files-api describes it. Null when there is no files-api file
+	// for this entry (an older entry without one, or a file files-api no longer
+	// returns).
+	File WorkflowExecutionGetResponseDataArtifactFile `json:"file" api:"required"`
+	// Null for a legacy screenshot that has no files-api File; use screenshotId.
+	FileID string `json:"fileId" api:"required" format:"uuid"`
+	// The producer's role for the file: `output`, `screenshot`, `recording` or `log`.
+	// A kind added later is returned as it came.
+	Kind string `json:"kind" api:"required"`
+	// Legacy screenshot id; image via GET
+	// /executions/{executionId}/screenshots/{screenshotId}. Null for every files-api
+	// artifact.
+	ScreenshotID string `json:"screenshotId" api:"required" format:"uuid"`
+	// The step that produced the file; null when that step has no stored row.
+	StepID string `json:"stepId" api:"required" format:"uuid"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		File         respjson.Field
+		FileID       respjson.Field
+		Kind         respjson.Field
+		ScreenshotID respjson.Field
+		StepID       respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowExecutionGetResponseDataArtifact) RawJSON() string { return r.JSON.raw }
+func (r *WorkflowExecutionGetResponseDataArtifact) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The stored file as files-api describes it. Null when there is no files-api file
+// for this entry (an older entry without one, or a file files-api no longer
+// returns).
+type WorkflowExecutionGetResponseDataArtifactFile struct {
+	ID         string                                                 `json:"id" api:"required" format:"uuid"`
+	AttachedTo WorkflowExecutionGetResponseDataArtifactFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                                   `json:"billed" api:"required"`
+	CreatedAt  time.Time                                              `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                                 `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowExecutionGetResponseDataArtifactFile) RawJSON() string { return r.JSON.raw }
+func (r *WorkflowExecutionGetResponseDataArtifactFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type WorkflowExecutionGetResponseDataArtifactFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowExecutionGetResponseDataArtifactFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *WorkflowExecutionGetResponseDataArtifactFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -259,12 +427,26 @@ func (r *WorkflowExecutionGetResponseDataDelivery) UnmarshalJSON(data []byte) er
 }
 
 type WorkflowExecutionGetResponseDataFile struct {
-	FileID    string `json:"fileId" api:"required" format:"uuid"`
-	Filename  string `json:"filename" api:"required"`
-	MimeType  string `json:"mimeType" api:"required"`
-	SizeBytes int64  `json:"sizeBytes" api:"required"`
+	// The stored file as files-api describes it. Null when there is no files-api file
+	// for this entry (an older entry without one, or a file files-api no longer
+	// returns).
+	File   WorkflowExecutionGetResponseDataFileFile `json:"file" api:"required"`
+	FileID string                                   `json:"fileId" api:"required" format:"uuid"`
+	// Deprecated: use file.filename.
+	//
+	// Deprecated: deprecated
+	Filename string `json:"filename" api:"required"`
+	// Deprecated: use file.mimeType.
+	//
+	// Deprecated: deprecated
+	MimeType string `json:"mimeType" api:"required"`
+	// Deprecated: use file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
+		File        respjson.Field
 		FileID      respjson.Field
 		Filename    respjson.Field
 		MimeType    respjson.Field
@@ -277,6 +459,80 @@ type WorkflowExecutionGetResponseDataFile struct {
 // Returns the unmodified JSON received from the API
 func (r WorkflowExecutionGetResponseDataFile) RawJSON() string { return r.JSON.raw }
 func (r *WorkflowExecutionGetResponseDataFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The stored file as files-api describes it. Null when there is no files-api file
+// for this entry (an older entry without one, or a file files-api no longer
+// returns).
+type WorkflowExecutionGetResponseDataFileFile struct {
+	ID         string                                             `json:"id" api:"required" format:"uuid"`
+	AttachedTo WorkflowExecutionGetResponseDataFileFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                               `json:"billed" api:"required"`
+	CreatedAt  time.Time                                          `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                             `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowExecutionGetResponseDataFileFile) RawJSON() string { return r.JSON.raw }
+func (r *WorkflowExecutionGetResponseDataFileFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type WorkflowExecutionGetResponseDataFileFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowExecutionGetResponseDataFileFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *WorkflowExecutionGetResponseDataFileFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -472,16 +728,28 @@ func (r *WorkflowExecutionGetResponseDataScreenshot) UnmarshalJSON(data []byte) 
 }
 
 type WorkflowExecutionListResponse struct {
-	ID        string `json:"id" api:"required" format:"uuid"`
-	CreatedBy string `json:"createdBy" api:"required" format:"uuid"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// Agent the run's flow is assigned to now (the flow's `agentId`); null when the
+	// flow has no agent or no longer exists.
+	AgentID string `json:"agentId" api:"required"`
+	// Flow batch this execution ran an item of; null for every other run.
+	BatchID string `json:"batchId" api:"required" format:"uuid"`
+	// Index of the batch item this execution ran; null when `batchId` is null.
+	BatchItemIndex int64  `json:"batchItemIndex" api:"required"`
+	CreatedBy      string `json:"createdBy" api:"required" format:"uuid"`
 	// Device this execution targets (the job's deviceId). Null for device-less
 	// (event-only) runs.
-	DeviceID   string    `json:"deviceId" api:"required" format:"uuid"`
+	DeviceID string `json:"deviceId" api:"required" format:"uuid"`
+	// When the execution was enqueued; fixed for the life of the execution. Null on
+	// executions created before this field was recorded.
+	EnqueuedAt time.Time `json:"enqueuedAt" api:"required" format:"date-time"`
 	Error      string    `json:"error" api:"required"`
 	EventID    string    `json:"eventId" api:"required" format:"uuid"`
 	FinishedAt time.Time `json:"finishedAt" api:"required" format:"date-time"`
-	FlowID     string    `json:"flowId" api:"required" format:"uuid"`
-	FlowName   string    `json:"flowName" api:"required"`
+	// True when the run's flow is deleted, archived or no longer exists.
+	FlowArchived bool   `json:"flowArchived" api:"required"`
+	FlowID       string `json:"flowId" api:"required" format:"uuid"`
+	FlowName     string `json:"flowName" api:"required"`
 	// Client/verify invocation key this row belongs to. Set on live custom fires (one
 	// row per device fan-out) and on verification runs; null for event/schedule live
 	// rows.
@@ -496,12 +764,31 @@ type WorkflowExecutionListResponse struct {
 	// Durable recording segments ordered by step/loop coordinate and retry attempt.
 	// Whole-flow recordings use -1 for every coordinate.
 	Recordings []WorkflowExecutionListResponseRecording `json:"recordings" api:"required"`
-	StartedAt  time.Time                                `json:"startedAt" api:"required" format:"date-time"`
+	// When the execution started running. Null while it waits and for an execution
+	// that never started.
+	StartedAt time.Time `json:"startedAt" api:"required" format:"date-time"`
 	// Any of "pending", "running", "success", "failed", "cancelled", "skipped",
 	// "invalid".
-	Status      WorkflowExecutionListResponseStatus `json:"status" api:"required"`
-	TriggerID   string                              `json:"triggerId" api:"required" format:"uuid"`
-	TriggerName string                              `json:"triggerName" api:"required"`
+	Status WorkflowExecutionListResponseStatus `json:"status" api:"required"`
+	// True once the execution can no longer change status (success, failed, cancelled,
+	// skipped or invalid).
+	Terminal    bool   `json:"terminal" api:"required"`
+	TriggerID   string `json:"triggerId" api:"required" format:"uuid"`
+	TriggerName string `json:"triggerName" api:"required"`
+	// Why a pending run has not started yet: the current phone state when the phone is
+	// busy, otherwise the last reason the dispatcher observed (may lag up to one
+	// dispatcher pass); null for every other execution. starting: a phone is being
+	// prepared, a start is being given back, or the job is submitted. phone_busy: the
+	// phone this execution needs is running another execution or held by another task.
+	// previous_run_active: an earlier run of the same flow is still active.
+	// phone_not_ready: the phone was last observed not ready and is retried shortly.
+	// no_free_phone: every phone of the batch pool was last observed busy.
+	// repair_in_progress: the flow was last observed being repaired. batch_paused: the
+	// batch was last observed not admitting runs. queued: waiting its turn.
+	//
+	// Any of "starting", "phone_busy", "previous_run_active", "phone_not_ready",
+	// "no_free_phone", "repair_in_progress", "batch_paused", "queued".
+	WaitingReason WorkflowExecutionListResponseWaitingReason `json:"waitingReason" api:"required"`
 	// Opaque result blob ({ steps: [...] } or historical dry-run { actions: [...] }).
 	// Steps and nested loop/action children carry `uses` (authored step name,
 	// including hidden executable steps; null when unavailable). Admin execution list
@@ -512,16 +799,22 @@ type WorkflowExecutionListResponse struct {
 	// string (e.g. success/failed/stopped); it is optional and absent on older
 	// executions, so clients must not assume its presence. With `include=input` on the
 	// detail request each step (loop children included) also carries `input`; see that
-	// parameter.
+	// parameter. Function steps carry `marketplace`: true when the run belongs to a
+	// function of another organisation.
 	Result any `json:"result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID                respjson.Field
+		AgentID           respjson.Field
+		BatchID           respjson.Field
+		BatchItemIndex    respjson.Field
 		CreatedBy         respjson.Field
 		DeviceID          respjson.Field
+		EnqueuedAt        respjson.Field
 		Error             respjson.Field
 		EventID           respjson.Field
 		FinishedAt        respjson.Field
+		FlowArchived      respjson.Field
 		FlowID            respjson.Field
 		FlowName          respjson.Field
 		InvocationID      respjson.Field
@@ -531,8 +824,10 @@ type WorkflowExecutionListResponse struct {
 		Recordings        respjson.Field
 		StartedAt         respjson.Field
 		Status            respjson.Field
+		Terminal          respjson.Field
 		TriggerID         respjson.Field
 		TriggerName       respjson.Field
+		WaitingReason     respjson.Field
 		Result            respjson.Field
 		ExtraFields       map[string]respjson.Field
 		raw               string
@@ -609,6 +904,29 @@ const (
 	WorkflowExecutionListResponseStatusInvalid   WorkflowExecutionListResponseStatus = "invalid"
 )
 
+// Why a pending run has not started yet: the current phone state when the phone is
+// busy, otherwise the last reason the dispatcher observed (may lag up to one
+// dispatcher pass); null for every other execution. starting: a phone is being
+// prepared, a start is being given back, or the job is submitted. phone_busy: the
+// phone this execution needs is running another execution or held by another task.
+// previous_run_active: an earlier run of the same flow is still active.
+// phone_not_ready: the phone was last observed not ready and is retried shortly.
+// no_free_phone: every phone of the batch pool was last observed busy.
+// repair_in_progress: the flow was last observed being repaired. batch_paused: the
+// batch was last observed not admitting runs. queued: waiting its turn.
+type WorkflowExecutionListResponseWaitingReason string
+
+const (
+	WorkflowExecutionListResponseWaitingReasonStarting          WorkflowExecutionListResponseWaitingReason = "starting"
+	WorkflowExecutionListResponseWaitingReasonPhoneBusy         WorkflowExecutionListResponseWaitingReason = "phone_busy"
+	WorkflowExecutionListResponseWaitingReasonPreviousRunActive WorkflowExecutionListResponseWaitingReason = "previous_run_active"
+	WorkflowExecutionListResponseWaitingReasonPhoneNotReady     WorkflowExecutionListResponseWaitingReason = "phone_not_ready"
+	WorkflowExecutionListResponseWaitingReasonNoFreePhone       WorkflowExecutionListResponseWaitingReason = "no_free_phone"
+	WorkflowExecutionListResponseWaitingReasonRepairInProgress  WorkflowExecutionListResponseWaitingReason = "repair_in_progress"
+	WorkflowExecutionListResponseWaitingReasonBatchPaused       WorkflowExecutionListResponseWaitingReason = "batch_paused"
+	WorkflowExecutionListResponseWaitingReasonQueued            WorkflowExecutionListResponseWaitingReason = "queued"
+)
+
 type WorkflowExecutionAbortResponse struct {
 	Data WorkflowExecutionAbortResponseData `json:"data" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -627,9 +945,14 @@ func (r *WorkflowExecutionAbortResponse) UnmarshalJSON(data []byte) error {
 
 type WorkflowExecutionAbortResponseData struct {
 	ID string `json:"id" api:"required" format:"uuid"`
+	// Flow batch this execution ran an item of; null for every other run.
+	BatchID string `json:"batchId" api:"required" format:"uuid"`
 	// Device this execution targets (the job's deviceId). Null for device-less
 	// (event-only) runs.
-	DeviceID   string    `json:"deviceId" api:"required" format:"uuid"`
+	DeviceID string `json:"deviceId" api:"required" format:"uuid"`
+	// When the execution was enqueued; fixed for the life of the execution. Null on
+	// executions created before this field was recorded.
+	EnqueuedAt time.Time `json:"enqueuedAt" api:"required" format:"date-time"`
 	Error      string    `json:"error" api:"required"`
 	EventID    string    `json:"eventId" api:"required" format:"uuid"`
 	FinishedAt time.Time `json:"finishedAt" api:"required" format:"date-time"`
@@ -645,13 +968,32 @@ type WorkflowExecutionAbortResponseData struct {
 	// Device recording id for this execution, set once recording starts. Null when the
 	// flow has recording disabled, no device is bound, or the recording failed to
 	// start.
-	RecordingID string    `json:"recordingId" api:"required" format:"uuid"`
-	StartedAt   time.Time `json:"startedAt" api:"required" format:"date-time"`
+	RecordingID string `json:"recordingId" api:"required" format:"uuid"`
+	// When the execution started running. Null while it waits and for an execution
+	// that never started.
+	StartedAt time.Time `json:"startedAt" api:"required" format:"date-time"`
 	// Any of "pending", "running", "success", "failed", "cancelled", "skipped",
 	// "invalid".
-	Status      string `json:"status" api:"required"`
+	Status string `json:"status" api:"required"`
+	// True once the execution can no longer change status (success, failed, cancelled,
+	// skipped or invalid).
+	Terminal    bool   `json:"terminal" api:"required"`
 	TriggerID   string `json:"triggerId" api:"required" format:"uuid"`
 	TriggerName string `json:"triggerName" api:"required"`
+	// Why a pending run has not started yet: the current phone state when the phone is
+	// busy, otherwise the last reason the dispatcher observed (may lag up to one
+	// dispatcher pass); null for every other execution. starting: a phone is being
+	// prepared, a start is being given back, or the job is submitted. phone_busy: the
+	// phone this execution needs is running another execution or held by another task.
+	// previous_run_active: an earlier run of the same flow is still active.
+	// phone_not_ready: the phone was last observed not ready and is retried shortly.
+	// no_free_phone: every phone of the batch pool was last observed busy.
+	// repair_in_progress: the flow was last observed being repaired. batch_paused: the
+	// batch was last observed not admitting runs. queued: waiting its turn.
+	//
+	// Any of "starting", "phone_busy", "previous_run_active", "phone_not_ready",
+	// "no_free_phone", "repair_in_progress", "batch_paused", "queued".
+	WaitingReason string `json:"waitingReason" api:"required"`
 	// Opaque result blob ({ steps: [...] } or historical dry-run { actions: [...] }).
 	// Steps and nested loop/action children carry `uses` (authored step name,
 	// including hidden executable steps; null when unavailable). Admin execution list
@@ -662,12 +1004,15 @@ type WorkflowExecutionAbortResponseData struct {
 	// string (e.g. success/failed/stopped); it is optional and absent on older
 	// executions, so clients must not assume its presence. With `include=input` on the
 	// detail request each step (loop children included) also carries `input`; see that
-	// parameter.
+	// parameter. Function steps carry `marketplace`: true when the run belongs to a
+	// function of another organisation.
 	Result any `json:"result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID                respjson.Field
+		BatchID           respjson.Field
 		DeviceID          respjson.Field
+		EnqueuedAt        respjson.Field
 		Error             respjson.Field
 		EventID           respjson.Field
 		FinishedAt        respjson.Field
@@ -679,8 +1024,10 @@ type WorkflowExecutionAbortResponseData struct {
 		RecordingID       respjson.Field
 		StartedAt         respjson.Field
 		Status            respjson.Field
+		Terminal          respjson.Field
 		TriggerID         respjson.Field
 		TriggerName       respjson.Field
+		WaitingReason     respjson.Field
 		Result            respjson.Field
 		ExtraFields       map[string]respjson.Field
 		raw               string
@@ -818,15 +1165,29 @@ const (
 )
 
 type WorkflowExecutionListParams struct {
-	From         param.Opt[time.Time] `query:"from,omitzero" format:"date-time" json:"-"`
-	To           param.Opt[time.Time] `query:"to,omitzero" format:"date-time" json:"-"`
-	FlowID       param.Opt[string]    `query:"flowId,omitzero" format:"uuid" json:"-"`
-	InvocationID param.Opt[string]    `query:"invocationId,omitzero" format:"uuid" json:"-"`
-	Page         param.Opt[int64]     `query:"page,omitzero" json:"-"`
-	PageSize     param.Opt[int64]     `query:"pageSize,omitzero" json:"-"`
-	Search       param.Opt[string]    `query:"search,omitzero" json:"-"`
-	TriggerID    param.Opt[string]    `query:"triggerId,omitzero" format:"uuid" json:"-"`
-	// Only include these execution kinds. Omit to include all kinds.
+	From param.Opt[time.Time] `query:"from,omitzero" format:"date-time" json:"-"`
+	To   param.Opt[time.Time] `query:"to,omitzero" format:"date-time" json:"-"`
+	// Only include executions of this flow batch.
+	BatchID      param.Opt[string] `query:"batchId,omitzero" format:"uuid" json:"-"`
+	InvocationID param.Opt[string] `query:"invocationId,omitzero" format:"uuid" json:"-"`
+	// Page number, starting at 1. Not allowed with `perFlow`.
+	Page param.Opt[int64] `query:"page,omitzero" json:"-"`
+	// Items per page. Not allowed with `perFlow`.
+	PageSize param.Opt[int64] `query:"pageSize,omitzero" json:"-"`
+	// Return the newest `perFlow` executions of each flow in `flowId` (1 to 50) in one
+	// read, flows in request order, newest first within a flow, without pagination.
+	// Requires `flowId`; only `flowId`, `kind` and `status` may be combined with it. A
+	// sparse `kind` or `status` filter may scan a flow's history.
+	PerFlow   param.Opt[int64]  `query:"perFlow,omitzero" json:"-"`
+	Search    param.Opt[string] `query:"search,omitzero" json:"-"`
+	TriggerID param.Opt[string] `query:"triggerId,omitzero" format:"uuid" json:"-"`
+	// Only include executions of flows currently assigned to these agents.
+	// Comma-separated, at most 100.
+	AgentID []string `query:"agentId,omitzero" format:"uuid" json:"-"`
+	// Only include executions of these flows. Comma-separated, at most 100.
+	FlowID []string `query:"flowId,omitzero" format:"uuid" json:"-"`
+	// Only include these execution kinds. Omit to include all kinds. Comma-separated,
+	// at most 100.
 	//
 	// Any of "live", "dry_run", "verification".
 	Kind []string `query:"kind,omitzero" json:"-"`
