@@ -1,0 +1,178 @@
+// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
+
+package mobilerun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/droidrun/mobilerun-sdk-go/v6/internal/apijson"
+	"github.com/droidrun/mobilerun-sdk-go/v6/internal/apiquery"
+	"github.com/droidrun/mobilerun-sdk-go/v6/internal/requestconfig"
+	"github.com/droidrun/mobilerun-sdk-go/v6/option"
+	"github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination"
+	"github.com/droidrun/mobilerun-sdk-go/v6/packages/param"
+	"github.com/droidrun/mobilerun-sdk-go/v6/packages/respjson"
+)
+
+// RoutineScheduledRunService contains methods and other services that help with
+// interacting with the mobilerun API.
+//
+// Note, unlike clients, this service does not read variables from the environment
+// automatically. You should not instantiate this service directly, and instead use
+// the [NewRoutineScheduledRunService] method instead.
+type RoutineScheduledRunService struct {
+	options []option.RequestOption
+}
+
+// NewRoutineScheduledRunService generates a new service that applies the given
+// options to each request. These options are applied after the parent client's
+// options (if there is one), and before any request-specific options.
+func NewRoutineScheduledRunService(opts ...option.RequestOption) (r RoutineScheduledRunService) {
+	r = RoutineScheduledRunService{}
+	r.options = opts
+	return
+}
+
+// Plan Run now for a future time, using the same devices, payload rules and
+// admission at fire time. A flow can have at most 100 scheduled runs. Supports an
+// optional Idempotency-Key; a replay returns the current scheduled run with the
+// original 201 status.
+func (r *RoutineScheduledRunService) New(ctx context.Context, flowID string, body RoutineScheduledRunNewParams, opts ...option.RequestOption) (res *RoutineScheduledRunNewResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	if flowID == "" {
+		err = errors.New("missing required flowId parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("routines/%s/scheduled-runs", flowID)
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, body, &res, opts...)
+	return res, err
+}
+
+// Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
+// status=all to include terminal rows. Ordered by runAt ascending.
+func (r *RoutineScheduledRunService) List(ctx context.Context, flowID string, query RoutineScheduledRunListParams, opts ...option.RequestOption) (res *pagination.Page[ScheduledRun], err error) {
+	var raw *http.Response
+	opts = slices.Concat(r.options, opts)
+	opts = append([]option.RequestOption{option.WithResponseInto(&raw)}, opts...)
+	if flowID == "" {
+		err = errors.New("missing required flowId parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("routines/%s/scheduled-runs", flowID)
+	cfg, err := requestconfig.NewRequestConfig(ctx, http.MethodGet, path, query, &res, opts...)
+	if err != nil {
+		return nil, err
+	}
+	err = cfg.Execute()
+	if err != nil {
+		return nil, err
+	}
+	res.SetPageConfig(cfg, raw)
+	return res, nil
+}
+
+// Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
+// status=all to include terminal rows. Ordered by runAt ascending.
+func (r *RoutineScheduledRunService) ListAutoPaging(ctx context.Context, flowID string, query RoutineScheduledRunListParams, opts ...option.RequestOption) *pagination.PageAutoPager[ScheduledRun] {
+	return pagination.NewPageAutoPager(r.List(ctx, flowID, query, opts...))
+}
+
+// Cancel a planned routine run
+func (r *RoutineScheduledRunService) Cancel(ctx context.Context, scheduledRunID string, body RoutineScheduledRunCancelParams, opts ...option.RequestOption) (res *RoutineScheduledRunCancelResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	if body.FlowID == "" {
+		err = errors.New("missing required flowId parameter")
+		return nil, err
+	}
+	if scheduledRunID == "" {
+		err = errors.New("missing required scheduledRunId parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("routines/%s/scheduled-runs/%s/cancel", body.FlowID, scheduledRunID)
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, nil, &res, opts...)
+	return res, err
+}
+
+type RoutineScheduledRunNewResponse struct {
+	Data ScheduledRun `json:"data" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Data        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineScheduledRunNewResponse) RawJSON() string { return r.JSON.raw }
+func (r *RoutineScheduledRunNewResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineScheduledRunCancelResponse struct {
+	Data ScheduledRun `json:"data" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Data        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineScheduledRunCancelResponse) RawJSON() string { return r.JSON.raw }
+func (r *RoutineScheduledRunCancelResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineScheduledRunNewParams struct {
+	// RFC 3339 time with an offset; between one minute and 365 days from now.
+	RunAt time.Time `json:"runAt" api:"required" format:"date-time"`
+	// For schedule flows, payload fields override stored inputs for this run only.
+	// Other stored fields are kept.
+	Payload map[string]any `json:"payload,omitzero"`
+	paramObj
+}
+
+func (r RoutineScheduledRunNewParams) MarshalJSON() (data []byte, err error) {
+	type shadow RoutineScheduledRunNewParams
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *RoutineScheduledRunNewParams) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineScheduledRunListParams struct {
+	Page     param.Opt[int64] `query:"page,omitzero" json:"-"`
+	PageSize param.Opt[int64] `query:"pageSize,omitzero" json:"-"`
+	// Any of "scheduled", "all".
+	Status RoutineScheduledRunListParamsStatus `query:"status,omitzero" json:"-"`
+	paramObj
+}
+
+// URLQuery serializes [RoutineScheduledRunListParams]'s query parameters as
+// `url.Values`.
+func (r RoutineScheduledRunListParams) URLQuery() (v url.Values, err error) {
+	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
+		NestedFormat: apiquery.NestedQueryFormatBrackets,
+	})
+}
+
+type RoutineScheduledRunListParamsStatus string
+
+const (
+	RoutineScheduledRunListParamsStatusScheduled RoutineScheduledRunListParamsStatus = "scheduled"
+	RoutineScheduledRunListParamsStatusAll       RoutineScheduledRunListParamsStatus = "all"
+)
+
+type RoutineScheduledRunCancelParams struct {
+	FlowID string `path:"flowId" api:"required" format:"uuid" json:"-"`
+	paramObj
+}

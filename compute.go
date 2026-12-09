@@ -37,23 +37,40 @@ func NewComputeService(opts ...option.RequestOption) (r ComputeService) {
 }
 
 type FunctionRun struct {
-	ID         string    `json:"id" api:"required" format:"uuid"`
-	DurationMs int64     `json:"durationMs" api:"required"`
-	EndedAt    time.Time `json:"endedAt" api:"required" format:"date-time"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// The Files the function registered as artifacts so far, in registration order;
+	// once the run ended, its uploaded log follows when files-api lists it as an
+	// artifact. Final once the run ended.
+	Artifacts  []FunctionRunArtifact `json:"artifacts" api:"required"`
+	DeviceID   string                `json:"deviceId" api:"required"`
+	DurationMs int64                 `json:"durationMs" api:"required"`
+	EndedAt    time.Time             `json:"endedAt" api:"required" format:"date-time"`
 	// Any of "function_error", "input_invalid", "timeout", "cancelled",
-	// "sandbox_lost", "sandbox_start_failed", "function_not_found", "internal_error",
-	// "output_invalid", "result_too_large", "state_too_large", "dataset_too_large",
+	// "device_lease_lost", "sandbox_lost", "sandbox_start_failed",
+	// "function_not_found", "consent_required", "internal_error", "output_invalid",
+	// "result_too_large", "state_too_large", "dataset_too_large",
 	// "executor_unavailable".
 	ErrorCode  FunctionRunErrorCode `json:"errorCode" api:"required"`
 	FunctionID string               `json:"functionId" api:"required" format:"uuid"`
 	Input      map[string]any       `json:"input" api:"required"`
+	// The stored full log, as files-api describes it. Null when the run has no stored
+	// log file; on start and cancel also when file metadata was temporarily
+	// unavailable.
+	LogFile FunctionRunLogFile `json:"logFile" api:"required"`
+	// Log readiness is independent of run completion. Pending logs have no download
+	// link until stored.
+	//
 	// Any of "none", "pending", "available", "gone".
-	Logs FunctionRunLogs `json:"logs" api:"required"`
+	Logs        FunctionRunLogs `json:"logs" api:"required"`
+	Marketplace bool            `json:"marketplace" api:"required"`
 	// Any of "succeeded", "partial", "failed".
 	Outcome   FunctionRunOutcome     `json:"outcome" api:"required"`
 	Result    FunctionRunResultUnion `json:"result" api:"required"`
 	StartedAt time.Time              `json:"startedAt" api:"required" format:"date-time"`
-	// Any of "running", "done", "failed".
+	// Cancellation is terminal only once confirmed; a cancellation request alone
+	// remains running.
+	//
+	// Any of "running", "done", "failed", "cancelled".
 	Status      FunctionRunStatus      `json:"status" api:"required"`
 	Stderr      string                 `json:"stderr" api:"required"`
 	Stdout      string                 `json:"stdout" api:"required"`
@@ -64,12 +81,16 @@ type FunctionRun struct {
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
+		Artifacts   respjson.Field
+		DeviceID    respjson.Field
 		DurationMs  respjson.Field
 		EndedAt     respjson.Field
 		ErrorCode   respjson.Field
 		FunctionID  respjson.Field
 		Input       respjson.Field
+		LogFile     respjson.Field
 		Logs        respjson.Field
+		Marketplace respjson.Field
 		Outcome     respjson.Field
 		Result      respjson.Field
 		StartedAt   respjson.Field
@@ -91,6 +112,26 @@ func (r *FunctionRun) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type FunctionRunArtifact struct {
+	FileID string `json:"fileId" api:"required" format:"uuid"`
+	// files-api's artifact kind of the File (`output`, `screenshot`, `recording`,
+	// `log`).
+	Kind string `json:"kind" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		FileID      respjson.Field
+		Kind        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionRunArtifact) RawJSON() string { return r.JSON.raw }
+func (r *FunctionRunArtifact) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type FunctionRunErrorCode string
 
 const (
@@ -98,9 +139,11 @@ const (
 	FunctionRunErrorCodeInputInvalid        FunctionRunErrorCode = "input_invalid"
 	FunctionRunErrorCodeTimeout             FunctionRunErrorCode = "timeout"
 	FunctionRunErrorCodeCancelled           FunctionRunErrorCode = "cancelled"
+	FunctionRunErrorCodeDeviceLeaseLost     FunctionRunErrorCode = "device_lease_lost"
 	FunctionRunErrorCodeSandboxLost         FunctionRunErrorCode = "sandbox_lost"
 	FunctionRunErrorCodeSandboxStartFailed  FunctionRunErrorCode = "sandbox_start_failed"
 	FunctionRunErrorCodeFunctionNotFound    FunctionRunErrorCode = "function_not_found"
+	FunctionRunErrorCodeConsentRequired     FunctionRunErrorCode = "consent_required"
 	FunctionRunErrorCodeInternalError       FunctionRunErrorCode = "internal_error"
 	FunctionRunErrorCodeOutputInvalid       FunctionRunErrorCode = "output_invalid"
 	FunctionRunErrorCodeResultTooLarge      FunctionRunErrorCode = "result_too_large"
@@ -109,6 +152,82 @@ const (
 	FunctionRunErrorCodeExecutorUnavailable FunctionRunErrorCode = "executor_unavailable"
 )
 
+// The stored full log, as files-api describes it. Null when the run has no stored
+// log file; on start and cancel also when file metadata was temporarily
+// unavailable.
+type FunctionRunLogFile struct {
+	ID         string                       `json:"id" api:"required" format:"uuid"`
+	AttachedTo FunctionRunLogFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                         `json:"billed" api:"required"`
+	CreatedAt  time.Time                    `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                       `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionRunLogFile) RawJSON() string { return r.JSON.raw }
+func (r *FunctionRunLogFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionRunLogFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionRunLogFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *FunctionRunLogFileAttachedTo) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Log readiness is independent of run completion. Pending logs have no download
+// link until stored.
 type FunctionRunLogs string
 
 const (
@@ -186,12 +305,15 @@ func (r *FunctionRunResultUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Cancellation is terminal only once confirmed; a cancellation request alone
+// remains running.
 type FunctionRunStatus string
 
 const (
-	FunctionRunStatusRunning FunctionRunStatus = "running"
-	FunctionRunStatusDone    FunctionRunStatus = "done"
-	FunctionRunStatusFailed  FunctionRunStatus = "failed"
+	FunctionRunStatusRunning   FunctionRunStatus = "running"
+	FunctionRunStatusDone      FunctionRunStatus = "done"
+	FunctionRunStatusFailed    FunctionRunStatus = "failed"
+	FunctionRunStatusCancelled FunctionRunStatus = "cancelled"
 )
 
 // FunctionRunAPIKeyUnion contains all possible properties and values from
@@ -268,20 +390,28 @@ func (r *FunctionRunAPIKeyObject2) UnmarshalJSON(data []byte) error {
 
 type FunctionRunSummary struct {
 	ID         string    `json:"id" api:"required" format:"uuid"`
+	DeviceID   string    `json:"deviceId" api:"required"`
 	DurationMs int64     `json:"durationMs" api:"required"`
 	EndedAt    time.Time `json:"endedAt" api:"required" format:"date-time"`
 	// Any of "function_error", "input_invalid", "timeout", "cancelled",
-	// "sandbox_lost", "sandbox_start_failed", "function_not_found", "internal_error",
-	// "output_invalid", "result_too_large", "state_too_large", "dataset_too_large",
+	// "device_lease_lost", "sandbox_lost", "sandbox_start_failed",
+	// "function_not_found", "consent_required", "internal_error", "output_invalid",
+	// "result_too_large", "state_too_large", "dataset_too_large",
 	// "executor_unavailable".
 	ErrorCode  FunctionRunSummaryErrorCode `json:"errorCode" api:"required"`
 	FunctionID string                      `json:"functionId" api:"required" format:"uuid"`
+	// Log readiness is independent of run completion. Pending logs have no download
+	// link until stored.
+	//
 	// Any of "none", "pending", "available", "gone".
 	Logs FunctionRunSummaryLogs `json:"logs" api:"required"`
 	// Any of "succeeded", "partial", "failed".
 	Outcome   FunctionRunSummaryOutcome `json:"outcome" api:"required"`
 	StartedAt time.Time                 `json:"startedAt" api:"required" format:"date-time"`
-	// Any of "running", "done", "failed".
+	// Cancellation is terminal only once confirmed; a cancellation request alone
+	// remains running.
+	//
+	// Any of "running", "done", "failed", "cancelled".
 	Status      FunctionRunSummaryStatus      `json:"status" api:"required"`
 	UsedSeconds int64                         `json:"usedSeconds" api:"required"`
 	Version     int64                         `json:"version" api:"required"`
@@ -289,6 +419,7 @@ type FunctionRunSummary struct {
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
+		DeviceID    respjson.Field
 		DurationMs  respjson.Field
 		EndedAt     respjson.Field
 		ErrorCode   respjson.Field
@@ -318,9 +449,11 @@ const (
 	FunctionRunSummaryErrorCodeInputInvalid        FunctionRunSummaryErrorCode = "input_invalid"
 	FunctionRunSummaryErrorCodeTimeout             FunctionRunSummaryErrorCode = "timeout"
 	FunctionRunSummaryErrorCodeCancelled           FunctionRunSummaryErrorCode = "cancelled"
+	FunctionRunSummaryErrorCodeDeviceLeaseLost     FunctionRunSummaryErrorCode = "device_lease_lost"
 	FunctionRunSummaryErrorCodeSandboxLost         FunctionRunSummaryErrorCode = "sandbox_lost"
 	FunctionRunSummaryErrorCodeSandboxStartFailed  FunctionRunSummaryErrorCode = "sandbox_start_failed"
 	FunctionRunSummaryErrorCodeFunctionNotFound    FunctionRunSummaryErrorCode = "function_not_found"
+	FunctionRunSummaryErrorCodeConsentRequired     FunctionRunSummaryErrorCode = "consent_required"
 	FunctionRunSummaryErrorCodeInternalError       FunctionRunSummaryErrorCode = "internal_error"
 	FunctionRunSummaryErrorCodeOutputInvalid       FunctionRunSummaryErrorCode = "output_invalid"
 	FunctionRunSummaryErrorCodeResultTooLarge      FunctionRunSummaryErrorCode = "result_too_large"
@@ -329,6 +462,8 @@ const (
 	FunctionRunSummaryErrorCodeExecutorUnavailable FunctionRunSummaryErrorCode = "executor_unavailable"
 )
 
+// Log readiness is independent of run completion. Pending logs have no download
+// link until stored.
 type FunctionRunSummaryLogs string
 
 const (
@@ -346,12 +481,15 @@ const (
 	FunctionRunSummaryOutcomeFailed    FunctionRunSummaryOutcome = "failed"
 )
 
+// Cancellation is terminal only once confirmed; a cancellation request alone
+// remains running.
 type FunctionRunSummaryStatus string
 
 const (
-	FunctionRunSummaryStatusRunning FunctionRunSummaryStatus = "running"
-	FunctionRunSummaryStatusDone    FunctionRunSummaryStatus = "done"
-	FunctionRunSummaryStatusFailed  FunctionRunSummaryStatus = "failed"
+	FunctionRunSummaryStatusRunning   FunctionRunSummaryStatus = "running"
+	FunctionRunSummaryStatusDone      FunctionRunSummaryStatus = "done"
+	FunctionRunSummaryStatusFailed    FunctionRunSummaryStatus = "failed"
+	FunctionRunSummaryStatusCancelled FunctionRunSummaryStatus = "cancelled"
 )
 
 // FunctionRunSummaryAPIKeyUnion contains all possible properties and values from
