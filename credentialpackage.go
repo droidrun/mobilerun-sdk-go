@@ -74,15 +74,10 @@ func (r *CredentialPackageService) ListAll(ctx context.Context, opts ...option.R
 }
 
 type CredentialPackageNewResponse struct {
-	Data    CredentialPackageNewResponseData `json:"data" api:"required"`
-	Message string                           `json:"message" api:"required"`
-	// Any of true.
-	Success bool `json:"success" api:"required"`
+	Data CredentialPackageNewResponseData `json:"data" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Data        respjson.Field
-		Message     respjson.Field
-		Success     respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
 	} `json:"-"`
