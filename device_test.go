@@ -66,6 +66,9 @@ func TestDeviceNewWithOptionalParams(t *testing.T) {
 			},
 			Name: mobilerun.String("name"),
 			Proxy: shared.DeviceSpecProxyParam{
+				Byo: shared.DeviceSpecProxyByoParam{
+					ID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+				},
 				Connect: shared.DeviceSpecProxyConnectParam{
 					ID:      mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 					Country: mobilerun.String("SE"),
