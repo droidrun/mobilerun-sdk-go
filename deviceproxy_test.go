@@ -30,6 +30,9 @@ func TestDeviceProxyConnectWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"deviceId",
 		mobilerun.DeviceProxyConnectParams{
+			Byo: mobilerun.DeviceProxyConnectParamsByo{
+				ID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+			},
 			Connect: mobilerun.DeviceProxyConnectParamsConnect{
 				ID:      mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 				Country: mobilerun.String("SE"),

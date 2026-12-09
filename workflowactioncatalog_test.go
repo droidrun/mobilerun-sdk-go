@@ -59,7 +59,7 @@ func TestWorkflowActionCatalogListWithOptionalParams(t *testing.T) {
 		Page:     mobilerun.Int(1),
 		PageSize: mobilerun.Int(1),
 		Profile:  mobilerun.WorkflowActionCatalogListParamsProfileAgentRoutine,
-		Service:  mobilerun.WorkflowActionCatalogListParamsServiceTasksAPI,
+		Service:  mobilerun.String("service"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
