@@ -71,7 +71,8 @@ func (r *ComputeRunService) Cancel(ctx context.Context, runID string, opts ...op
 	return res, err
 }
 
-// Get a short-lived download link for the full log of a run
+// Run completion and log readiness are independent. Returns 404 logs_not_available
+// until logs are stored, including while logs are pending.
 func (r *ComputeRunService) Logs(ctx context.Context, runID string, opts ...option.RequestOption) (res *ComputeRunLogsResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if runID == "" {
@@ -167,8 +168,11 @@ func (r *ComputeRunLogsResponse) UnmarshalJSON(data []byte) error {
 
 type ComputeRunLogsResponseData struct {
 	ExpiresAt time.Time `json:"expiresAt" api:"required" format:"date-time"`
-	SizeBytes int64     `json:"sizeBytes" api:"required"`
-	URL       string    `json:"url" api:"required" format:"uri"`
+	// Deprecated: use FunctionRun.logFile.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64  `json:"sizeBytes" api:"required"`
+	URL       string `json:"url" api:"required" format:"uri"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ExpiresAt   respjson.Field
@@ -203,7 +207,10 @@ type ComputeRunListParams struct {
 	FunctionID param.Opt[string] `query:"functionId,omitzero" format:"uuid" json:"-"`
 	Page       param.Opt[int64]  `query:"page,omitzero" json:"-"`
 	PageSize   param.Opt[int64]  `query:"pageSize,omitzero" json:"-"`
-	// Any of "running", "done", "failed".
+	// Cancellation is terminal only once confirmed; a cancellation request alone
+	// remains running.
+	//
+	// Any of "running", "done", "failed", "cancelled".
 	Status ComputeRunListParamsStatus `query:"status,omitzero" json:"-"`
 	paramObj
 }
@@ -216,10 +223,13 @@ func (r ComputeRunListParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
+// Cancellation is terminal only once confirmed; a cancellation request alone
+// remains running.
 type ComputeRunListParamsStatus string
 
 const (
-	ComputeRunListParamsStatusRunning ComputeRunListParamsStatus = "running"
-	ComputeRunListParamsStatusDone    ComputeRunListParamsStatus = "done"
-	ComputeRunListParamsStatusFailed  ComputeRunListParamsStatus = "failed"
+	ComputeRunListParamsStatusRunning   ComputeRunListParamsStatus = "running"
+	ComputeRunListParamsStatusDone      ComputeRunListParamsStatus = "done"
+	ComputeRunListParamsStatusFailed    ComputeRunListParamsStatus = "failed"
+	ComputeRunListParamsStatusCancelled ComputeRunListParamsStatus = "cancelled"
 )

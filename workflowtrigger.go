@@ -129,10 +129,12 @@ func (r *WorkflowTriggerService) Delete(ctx context.Context, triggerID string, o
 // Invoke a custom trigger directly with an arbitrary JSON payload.
 //
 // Fan-out: a trigger may be referenced by multiple flows (workflows). Firing it
-// enqueues one execution per enabled, non-deleted flow attached to this trigger,
-// each receiving the same payload. The `enqueuedCount` in the response reports how
-// many were enqueued (0 if no flows are attached, or if all matching flows are
-// gated by a cooldown).
+// enqueues executions only for enabled, non-deleted, non-blocked flows attached to
+// this trigger, each receiving the same payload. Blocked routines are excluded
+// before device fan-out and create no skipped run; the optional `blockedFlowCount`
+// counts distinct routines excluded at admission, regardless of their device
+// count. The `enqueuedCount` in the response reports how many were enqueued (0 if
+// no flows are attached, or if all matching flows are gated by a cooldown).
 //
 // Payload validation:
 //
@@ -232,19 +234,23 @@ type WorkflowTriggerFireResponse struct {
 	// an `Idempotency-Key`.
 	Deduplicated bool `json:"deduplicated" api:"required"`
 	// Number of flow executions enqueued. May be 0 if no flows are attached to this
-	// trigger, if all attached flows are currently in cooldown, or if every attached
-	// flow was deduplicated.
+	// trigger, if all attached flows are currently in cooldown, if every attached flow
+	// was blocked, or if every attached flow was deduplicated.
 	EnqueuedCount int64 `json:"enqueuedCount" api:"required"`
 	// Unique ID for this fire invocation (derived from the `Idempotency-Key` header
 	// when one is sent, otherwise generated).
 	InvocationID string `json:"invocationId" api:"required" format:"uuid"`
+	// Distinct routines excluded because they were blocked at admission. Present only
+	// when positive; counts routines, not devices.
+	BlockedFlowCount int64 `json:"blockedFlowCount"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Deduplicated  respjson.Field
-		EnqueuedCount respjson.Field
-		InvocationID  respjson.Field
-		ExtraFields   map[string]respjson.Field
-		raw           string
+		Deduplicated     respjson.Field
+		EnqueuedCount    respjson.Field
+		InvocationID     respjson.Field
+		BlockedFlowCount respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
 	} `json:"-"`
 }
 

@@ -52,6 +52,7 @@ func TestTaskListWithOptionalParams(t *testing.T) {
 	)
 	_, err := client.Tasks.List(context.TODO(), mobilerun.TaskListParams{
 		CreatedBy:        mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+		DeviceID:         mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		Mine:             mobilerun.Bool(true),
 		OrderBy:          mobilerun.TaskListParamsOrderByID,
 		OrderByDirection: mobilerun.TaskListParamsOrderByDirectionAsc,
@@ -174,7 +175,6 @@ func TestTaskRunWithOptionalParams(t *testing.T) {
 		},
 		Reasoning:        mobilerun.Bool(true),
 		RecordingEnabled: mobilerun.Bool(true),
-		Stealth:          mobilerun.Bool(true),
 		SubagentModel:    mobilerun.String("subagentModel"),
 		SystemPrompt:     mobilerun.String("systemPrompt"),
 		Temperature:      mobilerun.Float(0),
@@ -225,7 +225,6 @@ func TestTaskRunStreamedWithOptionalParams(t *testing.T) {
 		},
 		Reasoning:        mobilerun.Bool(true),
 		RecordingEnabled: mobilerun.Bool(true),
-		Stealth:          mobilerun.Bool(true),
 		SubagentModel:    mobilerun.String("subagentModel"),
 		SystemPrompt:     mobilerun.String("systemPrompt"),
 		Temperature:      mobilerun.Float(0),
