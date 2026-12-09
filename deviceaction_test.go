@@ -126,7 +126,6 @@ func TestDeviceActionSwipeWithOptionalParams(t *testing.T) {
 			StartY:           0,
 			HoldMs:           mobilerun.Int(0),
 			Humanize:         mobilerun.Bool(true),
-			Stealth:          mobilerun.Bool(true),
 			XDeviceDisplayID: mobilerun.Int(0),
 		},
 	)
@@ -159,7 +158,6 @@ func TestDeviceActionTapWithOptionalParams(t *testing.T) {
 			X:                0,
 			Y:                0,
 			Humanize:         mobilerun.Bool(true),
-			Stealth:          mobilerun.Bool(true),
 			XDeviceDisplayID: mobilerun.Int(0),
 		},
 	)
