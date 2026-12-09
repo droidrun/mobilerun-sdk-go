@@ -70,6 +70,21 @@ func (r *NumberMessageService) ListAutoPaging(ctx context.Context, id string, qu
 	return pagination.NewPageAutoPager(r.List(ctx, id, query, opts...))
 }
 
+// Deletes one of the caller's messages. Inbound messages received on a BYO phone
+// are also removed from that phone; this takes one to three minutes, so the call
+// returns 202 and `deletion.state` shows the progress. A deleted message is no
+// longer returned by any read. The sender's own phone is never affected.
+func (r *NumberMessageService) Delete(ctx context.Context, id string, opts ...option.RequestOption) (res *NumberMessageDeleteResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	if id == "" {
+		err = errors.New("missing required id parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("numbers/messages/%s", id)
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodDelete, path, nil, &res, opts...)
+	return res, err
+}
+
 // Queues an SMS from one of the caller's numbers that can send. Replaying an
 // Idempotency-Key with the same payload returns the original message, reusing it
 // with a different payload returns 422. 409 capability_unavailable: this number
@@ -92,19 +107,96 @@ func (r *NumberMessageService) Send(ctx context.Context, id string, body NumberM
 	return res, err
 }
 
+// Progress of a requested delete; `null` when no delete was requested.
+type MessageDeletion struct {
+	// `pending` while the message is being removed from the phone, `deleted` once it
+	// is gone (a deleted message is no longer returned), `refused` when it could not
+	// be removed (the message stays; call delete again to retry).
+	//
+	// Any of "pending", "deleted", "refused".
+	State MessageDeletionState `json:"state" api:"required"`
+	// Why the delete was refused. Set only when `state` is `refused`.
+	//
+	// Any of "ambiguous", "not_on_screen", "ui_changed", "unsupported_message",
+	// "not_deleted", "device_unsupported", "device_not_found", "device_unavailable".
+	Reason MessageDeletionReason `json:"reason"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		State       respjson.Field
+		Reason      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r MessageDeletion) RawJSON() string { return r.JSON.raw }
+func (r *MessageDeletion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `pending` while the message is being removed from the phone, `deleted` once it
+// is gone (a deleted message is no longer returned), `refused` when it could not
+// be removed (the message stays; call delete again to retry).
+type MessageDeletionState string
+
+const (
+	MessageDeletionStatePending MessageDeletionState = "pending"
+	MessageDeletionStateDeleted MessageDeletionState = "deleted"
+	MessageDeletionStateRefused MessageDeletionState = "refused"
+)
+
+// Why the delete was refused. Set only when `state` is `refused`.
+type MessageDeletionReason string
+
+const (
+	MessageDeletionReasonAmbiguous          MessageDeletionReason = "ambiguous"
+	MessageDeletionReasonNotOnScreen        MessageDeletionReason = "not_on_screen"
+	MessageDeletionReasonUiChanged          MessageDeletionReason = "ui_changed"
+	MessageDeletionReasonUnsupportedMessage MessageDeletionReason = "unsupported_message"
+	MessageDeletionReasonNotDeleted         MessageDeletionReason = "not_deleted"
+	MessageDeletionReasonDeviceUnsupported  MessageDeletionReason = "device_unsupported"
+	MessageDeletionReasonDeviceNotFound     MessageDeletionReason = "device_not_found"
+	MessageDeletionReasonDeviceUnavailable  MessageDeletionReason = "device_unavailable"
+)
+
 type NumberMessageListResponse struct {
-	ID             string                                  `json:"id" api:"required" format:"uuid"`
-	Body           string                                  `json:"body" api:"required"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// The message a reaction targets; null when it is not a reaction or that message
+	// is not stored.
+	AssociatedMessageID string `json:"associatedMessageId" api:"required" format:"uuid"`
+	Body                string `json:"body" api:"required"`
+	// Channel the message came over, as reported by the phone or line; null when
+	// unknown.
+	//
+	// Any of "sms", "rcs", "imessage".
+	Channel        NumberMessageListResponseChannel        `json:"channel" api:"required"`
 	Classification NumberMessageListResponseClassification `json:"classification" api:"required"`
 	CreatedAt      time.Time                               `json:"createdAt" api:"required" format:"date-time"`
-	DeliveryStatus string                                  `json:"deliveryStatus" api:"required"`
-	DetectedSender string                                  `json:"detectedSender" api:"required"`
+	// Progress of a requested delete; `null` when no delete was requested.
+	Deletion       MessageDeletion `json:"deletion" api:"required"`
+	DeliveryStatus string          `json:"deliveryStatus" api:"required"`
+	DetectedSender string          `json:"detectedSender" api:"required"`
 	// Any of "inbound", "outbound".
-	Direction  NumberMessageListResponseDirection `json:"direction" api:"required"`
-	EsimID     string                             `json:"esimId" api:"required" format:"uuid"`
-	OccurredAt time.Time                          `json:"occurredAt" api:"required" format:"date-time"`
-	PeerKey    string                             `json:"peerKey" api:"required"`
-	PeerNumber string                             `json:"peerNumber" api:"required"`
+	Direction NumberMessageListResponseDirection `json:"direction" api:"required"`
+	// When the message was last edited on the phone; null when never edited.
+	EditedAt time.Time `json:"editedAt" api:"required" format:"date-time"`
+	EsimID   string    `json:"esimId" api:"required" format:"uuid"`
+	// Whether the phone reports attachments on the message; null when unknown.
+	HasAttachments bool `json:"hasAttachments" api:"required"`
+	// message, or reaction (tapback, emoji) to the message in associatedMessageId.
+	//
+	// Any of "message", "reaction".
+	Kind       NumberMessageListResponseKind `json:"kind" api:"required"`
+	OccurredAt time.Time                     `json:"occurredAt" api:"required" format:"date-time"`
+	PeerKey    string                        `json:"peerKey" api:"required"`
+	PeerNumber string                        `json:"peerNumber" api:"required"`
+	// The message this one replies to; null when it is not a reply or that message is
+	// not stored.
+	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`
+	// When the message was retracted on the phone; null when not retracted. The body
+	// stays.
+	RetractedAt time.Time `json:"retractedAt" api:"required" format:"date-time"`
 	// Message status. Outbound messages move queued → sending → sent, or end at
 	// failed. `sent` means the mobile network accepted the message and is the final
 	// success status. `delivered` and `sent_unconfirmed` are kept for compatibility;
@@ -113,22 +205,34 @@ type NumberMessageListResponse struct {
 	// Any of "received", "queued", "claimed", "sending", "sent", "sent_unconfirmed",
 	// "delivered", "failed".
 	Status NumberMessageListResponseStatus `json:"status" api:"required"`
+	// The phone's own conversation id; only meaningful for messages of the same phone
+	// line.
+	ThreadRef string `json:"threadRef" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID             respjson.Field
-		Body           respjson.Field
-		Classification respjson.Field
-		CreatedAt      respjson.Field
-		DeliveryStatus respjson.Field
-		DetectedSender respjson.Field
-		Direction      respjson.Field
-		EsimID         respjson.Field
-		OccurredAt     respjson.Field
-		PeerKey        respjson.Field
-		PeerNumber     respjson.Field
-		Status         respjson.Field
-		ExtraFields    map[string]respjson.Field
-		raw            string
+		ID                  respjson.Field
+		AssociatedMessageID respjson.Field
+		Body                respjson.Field
+		Channel             respjson.Field
+		Classification      respjson.Field
+		CreatedAt           respjson.Field
+		Deletion            respjson.Field
+		DeliveryStatus      respjson.Field
+		DetectedSender      respjson.Field
+		Direction           respjson.Field
+		EditedAt            respjson.Field
+		EsimID              respjson.Field
+		HasAttachments      respjson.Field
+		Kind                respjson.Field
+		OccurredAt          respjson.Field
+		PeerKey             respjson.Field
+		PeerNumber          respjson.Field
+		ReplyToMessageID    respjson.Field
+		RetractedAt         respjson.Field
+		Status              respjson.Field
+		ThreadRef           respjson.Field
+		ExtraFields         map[string]respjson.Field
+		raw                 string
 	} `json:"-"`
 }
 
@@ -137,6 +241,16 @@ func (r NumberMessageListResponse) RawJSON() string { return r.JSON.raw }
 func (r *NumberMessageListResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
+
+// Channel the message came over, as reported by the phone or line; null when
+// unknown.
+type NumberMessageListResponseChannel string
+
+const (
+	NumberMessageListResponseChannelSMS      NumberMessageListResponseChannel = "sms"
+	NumberMessageListResponseChannelRcs      NumberMessageListResponseChannel = "rcs"
+	NumberMessageListResponseChannelImessage NumberMessageListResponseChannel = "imessage"
+)
 
 type NumberMessageListResponseClassification struct {
 	Spam bool `json:"spam" api:"required"`
@@ -161,6 +275,14 @@ const (
 	NumberMessageListResponseDirectionOutbound NumberMessageListResponseDirection = "outbound"
 )
 
+// message, or reaction (tapback, emoji) to the message in associatedMessageId.
+type NumberMessageListResponseKind string
+
+const (
+	NumberMessageListResponseKindMessage  NumberMessageListResponseKind = "message"
+	NumberMessageListResponseKindReaction NumberMessageListResponseKind = "reaction"
+)
+
 // Message status. Outbound messages move queued → sending → sent, or end at
 // failed. `sent` means the mobile network accepted the message and is the final
 // success status. `delivered` and `sent_unconfirmed` are kept for compatibility;
@@ -177,6 +299,22 @@ const (
 	NumberMessageListResponseStatusDelivered       NumberMessageListResponseStatus = "delivered"
 	NumberMessageListResponseStatusFailed          NumberMessageListResponseStatus = "failed"
 )
+
+type NumberMessageDeleteResponse struct {
+	Data PublicMessageRow `json:"data" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Data        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r NumberMessageDeleteResponse) RawJSON() string { return r.JSON.raw }
+func (r *NumberMessageDeleteResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
 
 type NumberMessageSendResponse struct {
 	Data NumberMessageSendResponseData `json:"data" api:"required"`
@@ -195,18 +333,42 @@ func (r *NumberMessageSendResponse) UnmarshalJSON(data []byte) error {
 }
 
 type NumberMessageSendResponseData struct {
-	ID             string                                      `json:"id" api:"required" format:"uuid"`
-	Body           string                                      `json:"body" api:"required"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// The message a reaction targets; null when it is not a reaction or that message
+	// is not stored.
+	AssociatedMessageID string `json:"associatedMessageId" api:"required" format:"uuid"`
+	Body                string `json:"body" api:"required"`
+	// Channel the message came over, as reported by the phone or line; null when
+	// unknown.
+	//
+	// Any of "sms", "rcs", "imessage".
+	Channel        string                                      `json:"channel" api:"required"`
 	Classification NumberMessageSendResponseDataClassification `json:"classification" api:"required"`
 	CreatedAt      time.Time                                   `json:"createdAt" api:"required" format:"date-time"`
-	DeliveryStatus string                                      `json:"deliveryStatus" api:"required"`
-	DetectedSender string                                      `json:"detectedSender" api:"required"`
+	// Progress of a requested delete; `null` when no delete was requested.
+	Deletion       MessageDeletion `json:"deletion" api:"required"`
+	DeliveryStatus string          `json:"deliveryStatus" api:"required"`
+	DetectedSender string          `json:"detectedSender" api:"required"`
 	// Any of "inbound", "outbound".
-	Direction  string    `json:"direction" api:"required"`
-	EsimID     string    `json:"esimId" api:"required" format:"uuid"`
+	Direction string `json:"direction" api:"required"`
+	// When the message was last edited on the phone; null when never edited.
+	EditedAt time.Time `json:"editedAt" api:"required" format:"date-time"`
+	EsimID   string    `json:"esimId" api:"required" format:"uuid"`
+	// Whether the phone reports attachments on the message; null when unknown.
+	HasAttachments bool `json:"hasAttachments" api:"required"`
+	// message, or reaction (tapback, emoji) to the message in associatedMessageId.
+	//
+	// Any of "message", "reaction".
+	Kind       string    `json:"kind" api:"required"`
 	OccurredAt time.Time `json:"occurredAt" api:"required" format:"date-time"`
 	PeerKey    string    `json:"peerKey" api:"required"`
 	PeerNumber string    `json:"peerNumber" api:"required"`
+	// The message this one replies to; null when it is not a reply or that message is
+	// not stored.
+	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`
+	// When the message was retracted on the phone; null when not retracted. The body
+	// stays.
+	RetractedAt time.Time `json:"retractedAt" api:"required" format:"date-time"`
 	// Message status. Outbound messages move queued → sending → sent, or end at
 	// failed. `sent` means the mobile network accepted the message and is the final
 	// success status. `delivered` and `sent_unconfirmed` are kept for compatibility;
@@ -215,22 +377,34 @@ type NumberMessageSendResponseData struct {
 	// Any of "received", "queued", "claimed", "sending", "sent", "sent_unconfirmed",
 	// "delivered", "failed".
 	Status string `json:"status" api:"required"`
+	// The phone's own conversation id; only meaningful for messages of the same phone
+	// line.
+	ThreadRef string `json:"threadRef" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID             respjson.Field
-		Body           respjson.Field
-		Classification respjson.Field
-		CreatedAt      respjson.Field
-		DeliveryStatus respjson.Field
-		DetectedSender respjson.Field
-		Direction      respjson.Field
-		EsimID         respjson.Field
-		OccurredAt     respjson.Field
-		PeerKey        respjson.Field
-		PeerNumber     respjson.Field
-		Status         respjson.Field
-		ExtraFields    map[string]respjson.Field
-		raw            string
+		ID                  respjson.Field
+		AssociatedMessageID respjson.Field
+		Body                respjson.Field
+		Channel             respjson.Field
+		Classification      respjson.Field
+		CreatedAt           respjson.Field
+		Deletion            respjson.Field
+		DeliveryStatus      respjson.Field
+		DetectedSender      respjson.Field
+		Direction           respjson.Field
+		EditedAt            respjson.Field
+		EsimID              respjson.Field
+		HasAttachments      respjson.Field
+		Kind                respjson.Field
+		OccurredAt          respjson.Field
+		PeerKey             respjson.Field
+		PeerNumber          respjson.Field
+		ReplyToMessageID    respjson.Field
+		RetractedAt         respjson.Field
+		Status              respjson.Field
+		ThreadRef           respjson.Field
+		ExtraFields         map[string]respjson.Field
+		raw                 string
 	} `json:"-"`
 }
 

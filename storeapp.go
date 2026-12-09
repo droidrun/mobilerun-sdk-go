@@ -63,10 +63,34 @@ func (r *StoreAppService) ListAutoPaging(ctx context.Context, query StoreAppList
 }
 
 type PublicStoreApp struct {
-	ID            string    `json:"id" api:"required" format:"uuid"`
-	AppStoreID    int64     `json:"appStoreId" api:"required"`
-	BundleID      string    `json:"bundleId" api:"required"`
-	Category      string    `json:"category" api:"required"`
+	ID         string `json:"id" api:"required" format:"uuid"`
+	AppStoreID int64  `json:"appStoreId" api:"required"`
+	BundleID   string `json:"bundleId" api:"required"`
+	Category   string `json:"category" api:"required"`
+	// ISO 3166-1 alpha-2 codes of every country in which this app has an installable
+	// build visible to you, sorted.
+	//
+	// Any of "AF", "AL", "DZ", "AS", "AD", "AO", "AI", "AQ", "AG", "AR", "AM", "AW",
+	// "AP", "AU", "AT", "AZ", "BS", "BH", "BD", "BB", "BY", "BE", "BZ", "BJ", "BM",
+	// "BT", "BO", "BQ", "BA", "BW", "BV", "BR", "IO", "BN", "BG", "BF", "BI", "KH",
+	// "CM", "CA", "CV", "KY", "CF", "TD", "CL", "CN", "CX", "CC", "CO", "KM", "CG",
+	// "CD", "CK", "CR", "HR", "CU", "CW", "CY", "CZ", "CI", "DK", "DJ", "DM", "DO",
+	// "EC", "EG", "SV", "GQ", "ER", "EE", "ET", "FK", "FO", "FJ", "FI", "FR", "GF",
+	// "PF", "TF", "GA", "GM", "GE", "DE", "GH", "GI", "GR", "GL", "GD", "GP", "GU",
+	// "GT", "GG", "GN", "GW", "GY", "HT", "HM", "VA", "HN", "HK", "HU", "IS", "IN",
+	// "ID", "IR", "IQ", "IE", "IM", "IL", "IT", "JM", "JP", "JE", "JO", "KZ", "KE",
+	// "KI", "KR", "KW", "KG", "LA", "LV", "LB", "LS", "LR", "LY", "LI", "LT", "LU",
+	// "MO", "MG", "MW", "MY", "MV", "ML", "MT", "MH", "MQ", "MR", "MU", "YT", "MX",
+	// "FM", "MD", "MC", "MN", "ME", "MS", "MA", "MZ", "MM", "NA", "NR", "NP", "NL",
+	// "AN", "NC", "NZ", "NI", "NE", "NG", "NU", "NF", "KP", "MK", "MP", "NO", "OM",
+	// "PK", "PW", "PS", "PA", "PG", "PY", "PE", "PH", "PN", "PL", "PT", "PR", "QA",
+	// "RE", "RO", "RU", "RW", "BL", "SH", "KN", "LC", "MF", "PM", "VC", "WS", "SM",
+	// "ST", "SA", "SN", "RS", "CS", "SC", "SL", "SG", "SX", "SK", "SI", "SB", "SO",
+	// "ZA", "GS", "SS", "ES", "LK", "SD", "SR", "SJ", "SZ", "SE", "CH", "SY", "TW",
+	// "TJ", "TZ", "TH", "TL", "TG", "TK", "TO", "TT", "TN", "TR", "TM", "TC", "TV",
+	// "UG", "UA", "AE", "GB", "US", "UM", "UY", "UZ", "VU", "VE", "VN", "VG", "VI",
+	// "WF", "EH", "YE", "ZM", "ZW", "AX".
+	Countries     []string  `json:"countries" api:"required"`
 	CreatedAt     time.Time `json:"createdAt" api:"required" format:"date-time"`
 	Description   string    `json:"description" api:"required"`
 	DeveloperName string    `json:"developerName" api:"required"`
@@ -83,6 +107,7 @@ type PublicStoreApp struct {
 		AppStoreID    respjson.Field
 		BundleID      respjson.Field
 		Category      respjson.Field
+		Countries     respjson.Field
 		CreatedAt     respjson.Field
 		Description   respjson.Field
 		DeveloperName respjson.Field
