@@ -6717,32 +6717,6 @@ func newRoutineRuns(o *Routine) *RoutineRuns {
 
 func (n *RoutineRuns) String() string { return objectString("RoutineRuns", nil) }
 
-// Return a paginated history of flow executions. Supports filtering by `flowId`
-// (one or more flows), `agentId`, `triggerId`, `invocationId` (the client/verify
-// key), `status`, `kind` (one or more execution kinds), and a `from`/`to` time
-// range, plus free-text `search` and ordering by startedAt, finishedAt, or status.
-// With `perFlow` the newest executions of each listed flow come back in one read
-// without pagination (one page: `page` 1, `total` equals the item count).
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineRuns) List(ctx context.Context, params mobilerun.RoutineRunListParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.RoutineRunListResponse], error) {
-	o := n.o
-	return o.c.api.Routines.Runs.List(ctx, params, bindOptions(append(append([]option.RequestOption{}, opts...), callerContext(ctx)), binding{"flowId", "query", o.id})...)
-}
-
-// Return a paginated history of flow executions. Supports filtering by `flowId`
-// (one or more flows), `agentId`, `triggerId`, `invocationId` (the client/verify
-// key), `status`, `kind` (one or more execution kinds), and a `from`/`to` time
-// range, plus free-text `search` and ordering by startedAt, finishedAt, or status.
-// With `perFlow` the newest executions of each listed flow come back in one read
-// without pagination (one page: `page` 1, `total` equals the item count).
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineRuns) ListAutoPaging(ctx context.Context, params mobilerun.RoutineRunListParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.RoutineRunListResponse] {
-	o := n.o
-	return o.c.api.Routines.Runs.ListAutoPaging(ctx, params, bindOptions(append(append([]option.RequestOption{}, opts...), callerContext(ctx)), binding{"flowId", "query", o.id})...)
-}
-
 // Return aggregate execution metrics — total count, counts by status, average
 // duration, and the last execution time. Can be scoped by `flowId` (one or more
 // flows), `agentId`, `triggerId`, and a `from`/`to` time range.
