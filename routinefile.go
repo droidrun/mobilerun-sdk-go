@@ -94,7 +94,10 @@ func (r *RoutineFileService) DeleteMany(ctx context.Context, body RoutineFileDel
 }
 
 // Redirects (302) to a time-limited (at most 5 minutes) download URL for the file.
-// 404 when the file does not exist or belongs to someone else.
+// 404 `file_not_found` when the file does not exist or belongs to someone else;
+// 410 `file_gone` when it existed and is no longer available; 503
+// `storage_unavailable` (with `Retry-After`) when storage cannot answer now,
+// `storage_not_configured` (no `Retry-After`) when storage is not set up.
 func (r *RoutineFileService) Download(ctx context.Context, fileID string, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
@@ -135,10 +138,20 @@ func (r *RoutineFileService) ListFoldersAutoPaging(ctx context.Context, query Ro
 }
 
 type RoutineFileListResponse struct {
-	ID          string    `json:"id" api:"required" format:"uuid"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// Deprecated: use file.createdAt.
+	//
+	// Deprecated: deprecated
 	CreatedAt   time.Time `json:"createdAt" api:"required" format:"date-time"`
 	ExecutionID string    `json:"executionId" api:"required" format:"uuid"`
-	Filename    string    `json:"filename" api:"required"`
+	// The stored file as files-api describes it. Null when there is no files-api file
+	// for this entry (an older entry without one, or a file files-api no longer
+	// returns).
+	File RoutineFileListResponseFile `json:"file" api:"required"`
+	// Deprecated: use file.filename.
+	//
+	// Deprecated: deprecated
+	Filename string `json:"filename" api:"required"`
 	// True when the routine no longer exists (replaced by a deploy, or deleted before
 	// its files were deleted with it). Its files stay until you delete them.
 	FlowDeleted bool   `json:"flowDeleted" api:"required"`
@@ -148,14 +161,21 @@ type RoutineFileListResponse struct {
 	// Canonical folder the file was saved under, for example "/Exports/241109".
 	Folder string `json:"folder" api:"required"`
 	// Any of "recording", "screenshot", "file".
-	Kind      RoutineFileListResponseKind `json:"kind" api:"required"`
-	MimeType  string                      `json:"mimeType" api:"required"`
-	SizeBytes int64                       `json:"sizeBytes" api:"required"`
+	Kind RoutineFileListResponseKind `json:"kind" api:"required"`
+	// Deprecated: use file.mimeType.
+	//
+	// Deprecated: deprecated
+	MimeType string `json:"mimeType" api:"required"`
+	// Deprecated: use file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
 		CreatedAt   respjson.Field
 		ExecutionID respjson.Field
+		File        respjson.Field
 		Filename    respjson.Field
 		FlowDeleted respjson.Field
 		FlowID      respjson.Field
@@ -172,6 +192,80 @@ type RoutineFileListResponse struct {
 // Returns the unmodified JSON received from the API
 func (r RoutineFileListResponse) RawJSON() string { return r.JSON.raw }
 func (r *RoutineFileListResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The stored file as files-api describes it. Null when there is no files-api file
+// for this entry (an older entry without one, or a file files-api no longer
+// returns).
+type RoutineFileListResponseFile struct {
+	ID         string                                `json:"id" api:"required" format:"uuid"`
+	AttachedTo RoutineFileListResponseFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                  `json:"billed" api:"required"`
+	CreatedAt  time.Time                             `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineFileListResponseFile) RawJSON() string { return r.JSON.raw }
+func (r *RoutineFileListResponseFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineFileListResponseFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineFileListResponseFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *RoutineFileListResponseFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
