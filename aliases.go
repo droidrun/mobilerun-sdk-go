@@ -35,6 +35,9 @@ type DeviceSpecParam = shared.DeviceSpecParam
 type DeviceSpecProxyParam = shared.DeviceSpecProxyParam
 
 // This is an alias to an internal type.
+type DeviceSpecProxyByoParam = shared.DeviceSpecProxyByoParam
+
+// This is an alias to an internal type.
 type DeviceSpecProxyConnectParam = shared.DeviceSpecProxyConnectParam
 
 // This is an alias to an internal type.

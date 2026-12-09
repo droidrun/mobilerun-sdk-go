@@ -45,6 +45,7 @@ type Model string                     // Always "model"
 type QueuedEvent string               // Always "QueuedEvent"
 type RecordUiStateEvent string        // Always "RecordUIStateEvent"
 type ResultEvent string               // Always "ResultEvent"
+type Screenshot string                // Always "screenshot"
 type ScreenshotEvent string           // Always "ScreenshotEvent"
 type Socks5 string                    // Always "socks5"
 type StartEvent string                // Always "StartEvent"
@@ -82,6 +83,7 @@ func (c Model) Default() Model                                     { return "mod
 func (c QueuedEvent) Default() QueuedEvent                         { return "QueuedEvent" }
 func (c RecordUiStateEvent) Default() RecordUiStateEvent           { return "RecordUIStateEvent" }
 func (c ResultEvent) Default() ResultEvent                         { return "ResultEvent" }
+func (c Screenshot) Default() Screenshot                           { return "screenshot" }
 func (c ScreenshotEvent) Default() ScreenshotEvent                 { return "ScreenshotEvent" }
 func (c Socks5) Default() Socks5                                   { return "socks5" }
 func (c StartEvent) Default() StartEvent                           { return "StartEvent" }
@@ -117,6 +119,7 @@ func (c Model) MarshalJSON() ([]byte, error)                     { return marsha
 func (c QueuedEvent) MarshalJSON() ([]byte, error)               { return marshalString(c) }
 func (c RecordUiStateEvent) MarshalJSON() ([]byte, error)        { return marshalString(c) }
 func (c ResultEvent) MarshalJSON() ([]byte, error)               { return marshalString(c) }
+func (c Screenshot) MarshalJSON() ([]byte, error)                { return marshalString(c) }
 func (c ScreenshotEvent) MarshalJSON() ([]byte, error)           { return marshalString(c) }
 func (c Socks5) MarshalJSON() ([]byte, error)                    { return marshalString(c) }
 func (c StartEvent) MarshalJSON() ([]byte, error)                { return marshalString(c) }
