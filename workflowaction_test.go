@@ -125,7 +125,7 @@ func TestWorkflowActionListWithOptionalParams(t *testing.T) {
 		PageSize:         mobilerun.Int(1),
 		Profile:          mobilerun.WorkflowActionListParamsProfileAgentRoutine,
 		Search:           mobilerun.String("x"),
-		Service:          mobilerun.WorkflowActionListParamsServiceTasksAPI,
+		Service:          mobilerun.String("service"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error

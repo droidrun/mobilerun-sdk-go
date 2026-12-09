@@ -57,7 +57,9 @@ func TestWorkflowExecutionListWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Executions.List(context.TODO(), mobilerun.WorkflowExecutionListParams{
-		FlowID:           mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+		AgentID:          []string{"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"},
+		BatchID:          mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+		FlowID:           []string{"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"},
 		From:             mobilerun.Time(time.Now()),
 		InvocationID:     mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		Kind:             []string{"live"},
@@ -65,6 +67,7 @@ func TestWorkflowExecutionListWithOptionalParams(t *testing.T) {
 		OrderByDirection: mobilerun.WorkflowExecutionListParamsOrderByDirectionAsc,
 		Page:             mobilerun.Int(1),
 		PageSize:         mobilerun.Int(1),
+		PerFlow:          mobilerun.Int(1),
 		Search:           mobilerun.String("x"),
 		Status:           mobilerun.WorkflowExecutionListParamsStatusPending,
 		To:               mobilerun.Time(time.Now()),

@@ -132,15 +132,15 @@ func (r *CredentialPackageCredentialFieldUpdateResponse) UnmarshalJSON(data []by
 }
 
 type CredentialPackageCredentialFieldDeleteResponse struct {
-	Data    Credential `json:"data" api:"required"`
-	Message string     `json:"message" api:"required"`
+	Message string `json:"message" api:"required"`
 	// Any of true.
-	Success bool `json:"success" api:"required"`
+	Success bool       `json:"success" api:"required"`
+	Data    Credential `json:"data"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Data        respjson.Field
 		Message     respjson.Field
 		Success     respjson.Field
+		Data        respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
 	} `json:"-"`
