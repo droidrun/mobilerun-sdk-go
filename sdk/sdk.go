@@ -2493,6 +2493,98 @@ func (m *RoutineRunManager) Metrics(ctx context.Context, params mobilerun.Routin
 	return m.c.api.Routines.Runs.Metrics(ctx, params, opts...)
 }
 
+// RoutineBatchManager creates, fetches and lists RoutineBatch handles.
+type RoutineBatchManager struct {
+	c      *clientRef
+	flowID string
+}
+
+func newRoutineBatchManager(c *clientRef, flowID string) *RoutineBatchManager {
+	m := &RoutineBatchManager{c: c, flowID: flowID}
+
+	return m
+}
+
+// FromID returns an unfetched handle; it makes no request and has no Info.
+func (m *RoutineBatchManager) FromID(id string) *RoutineBatch {
+	return newRoutineBatch(m.c, m.flowID, id)
+}
+
+func (m *RoutineBatchManager) String() string { return objectString("RoutineBatchManager", nil) }
+
+// Get a batch
+//
+// Get fetches one RoutineBatch and returns its handle.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (m *RoutineBatchManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*RoutineBatch, error) {
+	res, err := m.c.api.Routines.Batches.Get(ctx, id, mobilerun.RoutineBatchGetParams{FlowID: m.flowID}, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutineBatch(m.c, m.flowID, id).withInfo(res, "data"), nil
+}
+
+// Creates a batch: a queue of 1 to 1000 items, each run as one flow execution with
+// its own payload on a phone of the pool, at most `parallelism` at a time. A
+// failed item is retried up to `backoffLimitPerItem` times; `maxFailedItems` and
+// `activeDeadlineSeconds` stop the whole batch. Item payloads are validated like
+// the payload of Run now. Supports an optional Idempotency-Key; a replay returns
+// the current batch with the original 201 status.
+//
+// New creates a RoutineBatch. The returned handle owns cleanup: Close disposes it.
+func (m *RoutineBatchManager) New(ctx context.Context, params mobilerun.RoutineBatchNewParams, opts ...option.RequestOption) (*RoutineBatch, error) {
+	_, opts, err := splitOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	res, err := m.c.api.Routines.Batches.New(ctx, m.flowID, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o := newRoutineBatch(m.c, m.flowID, objectID(res, "data.id")).withInfo(res, "data")
+	o.state.setOwned(true)
+	return o, nil
+}
+
+// Newest first. Filter with `status`.
+//
+// List returns the first page of RoutineBatch handles; ListAutoPaging iterates
+// every page.
+func (m *RoutineBatchManager) List(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) (*ObjectPage[*RoutineBatch, *pagination.Page[mobilerun.Batch]], error) {
+	var wrap func(page *pagination.Page[mobilerun.Batch]) *ObjectPage[*RoutineBatch, *pagination.Page[mobilerun.Batch]]
+	wrap = func(page *pagination.Page[mobilerun.Batch]) *ObjectPage[*RoutineBatch, *pagination.Page[mobilerun.Batch]] {
+		result := &ObjectPage[*RoutineBatch, *pagination.Page[mobilerun.Batch]]{Response: page}
+		for i := range page.Items {
+			info := &page.Items[i]
+			result.Items = append(result.Items, newRoutineBatch(m.c, m.flowID, objectID(info, "id")).withInfo(info, ""))
+		}
+		result.next = func() (*ObjectPage[*RoutineBatch, *pagination.Page[mobilerun.Batch]], error) {
+			next, err := page.GetNextPage()
+			if err != nil || next == nil {
+				return nil, err
+			}
+			return wrap(next), nil
+		}
+		return result
+	}
+	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
+	page, err := m.c.api.Routines.Batches.List(ctx, m.flowID, params, pageOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return wrap(page), nil
+}
+
+// ListAutoPaging iterates the RoutineBatch handles of every page.
+func (m *RoutineBatchManager) ListAutoPaging(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) *ObjectAutoPager[*RoutineBatch] {
+	page, err := m.List(ctx, params, opts...)
+	return newObjectAutoPager(page, err)
+}
+
+// FlowID returns the bound Routine ID.
+func (m *RoutineBatchManager) FlowID() string { return m.flowID }
+
 // FileObjectManager creates, fetches and lists FileObject handles.
 type FileObjectManager struct {
 	c *clientRef
@@ -6418,7 +6510,7 @@ type Routine struct {
 	id            string
 	state         objectState
 	Runs          *RoutineRuns
-	Batches       *RoutineBatches
+	Batches       *RoutineBatchManager
 	ScheduledRuns *RoutineScheduledRuns
 	State         *RoutineState
 	Actions       *RoutineActions
@@ -6430,7 +6522,7 @@ type Routine struct {
 func newRoutine(c *clientRef, id string) *Routine {
 	o := &Routine{c: c, id: id}
 	o.Runs = newRoutineRuns(o)
-	o.Batches = newRoutineBatches(o)
+	o.Batches = newRoutineBatchManager(o.c, o.id)
 	o.ScheduledRuns = newRoutineScheduledRuns(o)
 	o.State = newRoutineState(o)
 	o.Actions = newRoutineActions(o)
@@ -6647,102 +6739,6 @@ func (n *RoutineRuns) String() string { return objectString("RoutineRuns", nil) 
 func (n *RoutineRuns) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
 	o := n.o
 	return o.c.api.Routines.Runs.Metrics(ctx, params, bindOptions(opts, binding{"flowId", "query", o.id})...)
-}
-
-// RoutineBatches groups the batches methods of a Routine.
-type RoutineBatches struct {
-	o *Routine
-}
-
-func newRoutineBatches(o *Routine) *RoutineBatches {
-	n := &RoutineBatches{o: o}
-
-	return n
-}
-
-func (n *RoutineBatches) String() string { return objectString("RoutineBatches", nil) }
-
-// Creates a batch: a queue of 1 to 1000 items, each run as one flow execution with
-// its own payload on a phone of the pool, at most `parallelism` at a time. A
-// failed item is retried up to `backoffLimitPerItem` times; `maxFailedItems` and
-// `activeDeadlineSeconds` stop the whole batch. Item payloads are validated like
-// the payload of Run now. Supports an optional Idempotency-Key; a replay returns
-// the current batch with the original 201 status.
-func (n *RoutineBatches) New(ctx context.Context, params mobilerun.RoutineBatchNewParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchNewResponse, error) {
-	o := n.o
-	return o.c.api.Routines.Batches.New(ctx, o.id, params, opts...)
-}
-
-// Get a batch
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) Get(ctx context.Context, batchID string, opts ...option.RequestOption) (*mobilerun.RoutineBatchGetResponse, error) {
-	o := n.o
-	return o.c.api.Routines.Batches.Get(ctx, batchID, mobilerun.RoutineBatchGetParams{FlowID: o.id}, opts...)
-}
-
-// Suspending stops new items and cancels the running attempts without using a
-// retry; resuming continues and restarts the deadline clock.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) Update(ctx context.Context, batchID string, params mobilerun.RoutineBatchUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchUpdateResponse, error) {
-	o := n.o
-	params.FlowID = o.id
-	return o.c.api.Routines.Batches.Update(ctx, batchID, params, opts...)
-}
-
-// Newest first. Filter with `status`.
-func (n *RoutineBatches) List(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.Batch], error) {
-	o := n.o
-	return o.c.api.Routines.Batches.List(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
-}
-
-// Newest first. Filter with `status`.
-func (n *RoutineBatches) ListAutoPaging(ctx context.Context, params mobilerun.RoutineBatchListParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.Batch] {
-	o := n.o
-	return o.c.api.Routines.Batches.ListAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
-}
-
-// Cancels the pending items and the running attempts. Cancelling an already
-// cancelled batch returns it unchanged.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) Cancel(ctx context.Context, batchID string, opts ...option.RequestOption) (*mobilerun.RoutineBatchCancelResponse, error) {
-	o := n.o
-	return o.c.api.Routines.Batches.Cancel(ctx, batchID, mobilerun.RoutineBatchCancelParams{FlowID: o.id}, opts...)
-}
-
-// Ordered by item index. Filter with `status`; add current attempt results with
-// `include=result`.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) ListItems(ctx context.Context, batchID string, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.RoutineBatchListItemsResponse], error) {
-	o := n.o
-	params.FlowID = o.id
-	return o.c.api.Routines.Batches.ListItems(ctx, batchID, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
-}
-
-// Ordered by item index. Filter with `status`; add current attempt results with
-// `include=result`.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) ListItemsAutoPaging(ctx context.Context, batchID string, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.RoutineBatchListItemsResponse] {
-	o := n.o
-	params.FlowID = o.id
-	return o.c.api.Routines.Batches.ListItemsAutoPaging(ctx, batchID, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
-}
-
-// Streams one JSON object per item in index order, including unfinished items with
-// `result: null`. Only the current attempt is included. Step bodies above 256 KiB
-// use a response-cap marker; results above 1 MiB replace every step body with that
-// marker and set `result.truncated: true`. If file metadata is unavailable after
-// the response has started, the stream ends with an error; retry from the last
-// cursor. Results remain available while the batch exists.
-//
-// The object layer sets flowId; values for it in params are replaced.
-func (n *RoutineBatches) Results(ctx context.Context, batchID string, opts ...option.RequestOption) *jsonl.Stream[mobilerun.BatchItemWithResult] {
-	o := n.o
-	return o.c.api.Routines.Batches.ResultsStreaming(ctx, batchID, mobilerun.RoutineBatchResultsParams{FlowID: o.id}, opts...)
 }
 
 // RoutineScheduledRuns groups the scheduled_runs methods of a Routine.
@@ -7052,12 +7048,6 @@ func (o *RoutineRun) Refresh(ctx context.Context, params mobilerun.RoutineRunGet
 // Status reads status. It reads the last response without making a request.
 func (o *RoutineRun) Status() string { return resultString(o.state.field("status")) }
 
-// Stops the execution between steps and marks it cancelled. Idempotent-ish:
-// already-terminal executions return 409.
-func (o *RoutineRun) Abort(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineRunAbortResponse, error) {
-	return o.c.api.Routines.Runs.Abort(ctx, o.id, opts...)
-}
-
 // Redirects (302) to a freshly signed, time-limited image URL for a screenshot
 // captured during this execution. Owner-gated: 404 if the execution or the
 // screenshot does not belong to the caller.
@@ -7065,6 +7055,156 @@ func (o *RoutineRun) Abort(ctx context.Context, opts ...option.RequestOption) (*
 // The object layer sets executionId; values for it in params are replaced.
 func (o *RoutineRun) Screenshot(ctx context.Context, screenshotID string, opts ...option.RequestOption) error {
 	return o.c.api.Routines.Runs.Screenshot(ctx, screenshotID, mobilerun.RoutineRunScreenshotParams{ExecutionID: o.id}, opts...)
+}
+
+// Stops the execution between steps and marks it cancelled. Idempotent-ish:
+// already-terminal executions return 409.
+//
+// Abort returns a RoutineRun handle; the handle does not own cleanup.
+func (o *RoutineRun) Abort(ctx context.Context, opts ...option.RequestOption) (*RoutineRun, error) {
+	res, err := o.c.api.Routines.Runs.Abort(ctx, o.id, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutineRun(o.c, objectID(res, "data.id")).withInfo(res, "data"), nil
+}
+
+// RoutineBatch is a handle to one RoutineBatch.
+//
+// Field accessors read the last response (Info) without making a request.
+type RoutineBatch struct {
+	c      *clientRef
+	flowID string
+	id     string
+	state  objectState
+}
+
+func newRoutineBatch(c *clientRef, flowID string, id string) *RoutineBatch {
+	o := &RoutineBatch{c: c, flowID: flowID, id: id}
+
+	return o
+}
+
+func (o *RoutineBatch) withInfo(info any, root string) *RoutineBatch {
+	o.state.setInfo(info, root)
+	return o
+}
+
+// ID returns the object ID.
+func (o *RoutineBatch) ID() string { return o.id }
+
+// Info returns the last response this handle saw, or nil for an unfetched handle.
+// Its dynamic type is the response type of the call that produced it.
+func (o *RoutineBatch) Info() any {
+	info, _ := o.state.snapshot()
+	return info
+}
+
+// InfoJSON returns the raw JSON of Info.
+func (o *RoutineBatch) InfoJSON() string { return rawJSON(o.Info()) }
+
+// String shows the class, ID and declared fields, never Info or the client.
+func (o *RoutineBatch) String() string {
+	if o.Info() == nil {
+		return objectString("RoutineBatch", &o.id)
+	}
+	return objectString("RoutineBatch", &o.id, "status", o.Status())
+}
+
+// Close disposes the object when this handle created it. Handles from Get, List,
+// FromID or other methods never dispose; a second Close is a no-op. opts apply to
+// the dispose request.
+func (o *RoutineBatch) Close(ctx context.Context, opts ...option.RequestOption) error {
+	if !o.state.takeOwnership() {
+		return nil
+	}
+	return nil
+}
+
+// Refresh fetches the object and updates Info.
+func (o *RoutineBatch) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineBatchGetResponse, error) {
+	res, err := o.c.api.Routines.Batches.Get(ctx, o.id, mobilerun.RoutineBatchGetParams{FlowID: o.flowID}, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o.state.setInfo(res, "data")
+	return res, nil
+}
+
+// Status reads status. It reads the last response without making a request.
+func (o *RoutineBatch) Status() string { return resultString(o.state.field("status")) }
+
+// Wait for the declared success condition; failure raises with the last response.
+//
+// Wait polls every 1000 ms for up to 600000 ms (WithPollInterval,
+// WithWaitTimeout); failure states return a WaitFailureError and the deadline a
+// WaitTimeoutError.
+func (o *RoutineBatch) Wait(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineBatchGetResponse, error) {
+	controls, opts, err := splitOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	poll := func(ctx context.Context, pollOpts []option.RequestOption) (*mobilerun.RoutineBatchGetResponse, bool, error) {
+		requestOpts := append(append([]option.RequestOption{}, opts...), pollOpts...)
+		res, err := o.c.api.Routines.Batches.Get(ctx, o.id, mobilerun.RoutineBatchGetParams{FlowID: o.flowID}, requestOpts...)
+		if err != nil {
+			return nil, false, err
+		}
+		o.state.setInfo(res, "data")
+		done, err := enumState(res, "data.status", []string{"succeeded"}, []string{"failed", "cancelled"}, []string{"pending", "running", "suspended"}, false)
+		return res, done, err
+	}
+	return waitFor(ctx, durationOr(controls.waitTimeout, 600000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
+}
+
+// FlowID returns the bound Routine ID.
+func (o *RoutineBatch) FlowID() string { return o.flowID }
+
+// Suspending stops new items and cancels the running attempts without using a
+// retry; resuming continues and restarts the deadline clock.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatch) Update(ctx context.Context, params mobilerun.RoutineBatchUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchUpdateResponse, error) {
+	params.FlowID = o.flowID
+	return o.c.api.Routines.Batches.Update(ctx, o.id, params, opts...)
+}
+
+// Cancels the pending items and the running attempts. Cancelling an already
+// cancelled batch returns it unchanged.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatch) Cancel(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineBatchCancelResponse, error) {
+	return o.c.api.Routines.Batches.Cancel(ctx, o.id, mobilerun.RoutineBatchCancelParams{FlowID: o.flowID}, opts...)
+}
+
+// Streams one JSON object per item in index order, including unfinished items with
+// `result: null`. Only the current attempt is included. Step bodies above 256 KiB
+// use a response-cap marker; results above 1 MiB replace every step body with that
+// marker and set `result.truncated: true`. If file metadata is unavailable after
+// the response has started, the stream ends with an error; retry from the last
+// cursor. Results remain available while the batch exists.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatch) Results(ctx context.Context, opts ...option.RequestOption) *jsonl.Stream[mobilerun.BatchItemWithResult] {
+	return o.c.api.Routines.Batches.ResultsStreaming(ctx, o.id, mobilerun.RoutineBatchResultsParams{FlowID: o.flowID}, opts...)
+}
+
+// Ordered by item index. Filter with `status`; add current attempt results with
+// `include=result`.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatch) Items(ctx context.Context, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.RoutineBatchListItemsResponse], error) {
+	params.FlowID = o.flowID
+	return o.c.api.Routines.Batches.ListItems(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Ordered by item index. Filter with `status`; add current attempt results with
+// `include=result`.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatch) ItemsAutoPaging(ctx context.Context, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.RoutineBatchListItemsResponse] {
+	params.FlowID = o.flowID
+	return o.c.api.Routines.Batches.ListItemsAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
 }
 
 // FileObject is a handle to one FileObject.
