@@ -218,9 +218,11 @@ type TaskListItem struct {
 	OwnerID  string `json:"ownerId" api:"required"`
 	// Any of "prepared", "queued", "created", "running", "cancelling", "completed",
 	// "failed", "cancelled".
-	Status    TaskListItemStatus `json:"status" api:"required"`
-	Task      string             `json:"task" api:"required"`
-	TmpDevice bool               `json:"tmpDevice" api:"required"`
+	Status TaskListItemStatus `json:"status" api:"required"`
+	Task   string             `json:"task" api:"required"`
+	// True once the task has reached a final status.
+	Terminal  bool `json:"terminal" api:"required"`
+	TmpDevice bool `json:"tmpDevice" api:"required"`
 	// Deprecated: use ownerId (tenancy) / createdBy (actor).
 	//
 	// Deprecated: deprecated
@@ -236,11 +238,36 @@ type TaskListItem struct {
 	CreditsUsed       float64                  `json:"creditsUsed" api:"nullable"`
 	DispatchedAt      time.Time                `json:"dispatchedAt" api:"nullable" format:"date-time"`
 	ExecutionTimeout  int64                    `json:"executionTimeout"`
-	Files             []string                 `json:"files"`
-	FinishedAt        time.Time                `json:"finishedAt" api:"nullable" format:"date-time"`
-	// Whether human-like input was requested. Always equal to the deprecated stealth
-	// field.
-	Humanize     bool           `json:"humanize"`
+	// Why a failed task failed, as a stable category. Known values: device_not_ready:
+	// the device could not be acquired; device_lookup_failed: the device could not be
+	// looked up; device_busy: another task held the device past the wait;
+	// device_recording_unsupported: the device cannot record video as requested;
+	// device_lease_lost: the device lease was lost during the run;
+	// insufficient_credit: credit ran out during the run; execution_timeout: the task
+	// exceeded its time limit; worker_lost: the worker died or could not settle the
+	// task; agent_failed: the agent failed or ended without a result;
+	// task_enqueue_failed: the task could not be queued; task_dispatch_failed: the
+	// queued task could not be dispatched; credential_reference_invalid: a referenced
+	// credential is missing or changed; credential_service_unavailable: credentials
+	// could not be validated; payment_cards_unsupported_engine: the agent engine does
+	// not support payment cards; card_approval_denied: the card approval was denied;
+	// card_approval_expired: the card approval expired; card_approval_unavailable: the
+	// card approval could not be requested. Null for tasks that did not fail, were
+	// cancelled, or failed before this field existed. Open string: new values may be
+	// added.
+	FailureCode string `json:"failureCode" api:"nullable"`
+	// The owning service's code for failureCode, passed through unchanged, for example
+	// DEVICE_UNAVAILABLE, DEVICE_PARKING, DEVICE_BUSY or DEVICE_RECORDING_UNSUPPORTED
+	// for the device codes. Null when there is none. Open string: new values may be
+	// added.
+	FailureReasonCode string    `json:"failureReasonCode" api:"nullable"`
+	Files             []string  `json:"files"`
+	FinishedAt        time.Time `json:"finishedAt" api:"nullable" format:"date-time"`
+	// Whether human-like input was requested.
+	Humanize bool `json:"humanize"`
+	// True for a task started by an agent on the owner's behalf (see
+	// TaskCreate.internal).
+	Internal     bool           `json:"internal"`
 	MaxSteps     int64          `json:"maxSteps"`
 	Message      string         `json:"message" api:"nullable"`
 	Output       map[string]any `json:"output" api:"nullable"`
@@ -260,11 +287,11 @@ type TaskListItem struct {
 	//
 	// Any of "api", "agent".
 	Source TaskListItemSource `json:"source"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
+	Steps  int64              `json:"steps" api:"nullable"`
+	// Deprecated: build the stream viewer from deviceId and a stream token from POST
+	// /v1/identity/stream-keys (SDK: streamTokens.create).
 	//
 	// Deprecated: deprecated
-	Stealth   bool   `json:"stealth"`
-	Steps     int64  `json:"steps" api:"nullable"`
 	StreamURL string `json:"streamUrl" api:"nullable"`
 	// LLM model used by sub-agent roles: executor, app_opener, structured_output
 	SubagentModel string `json:"subagentModel"`
@@ -274,7 +301,13 @@ type TaskListItem struct {
 	// Deprecated: deprecated
 	Temperature float64   `json:"temperature"`
 	UpdatedAt   time.Time `json:"updatedAt" format:"date-time"`
-	Vision      bool      `json:"vision"`
+	// Who may read the task: 'owner' for a normal task, 'agent' for a task started by
+	// an agent on the owner's behalf (created with internal=true). Null for a task its
+	// owner cannot read.
+	//
+	// Any of "owner", "agent".
+	Visibility TaskListItemVisibility `json:"visibility" api:"nullable"`
+	Vision     bool                   `json:"vision"`
 	// Any of "US", "BR", "FR", "DE", "IN", "JP", "KR", "ZA".
 	VpnCountry TaskListItemVpnCountry `json:"vpnCountry" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -286,6 +319,7 @@ type TaskListItem struct {
 		OwnerID           respjson.Field
 		Status            respjson.Field
 		Task              respjson.Field
+		Terminal          respjson.Field
 		TmpDevice         respjson.Field
 		UserID            respjson.Field
 		Accessibility     respjson.Field
@@ -299,9 +333,12 @@ type TaskListItem struct {
 		CreditsUsed       respjson.Field
 		DispatchedAt      respjson.Field
 		ExecutionTimeout  respjson.Field
+		FailureCode       respjson.Field
+		FailureReasonCode respjson.Field
 		Files             respjson.Field
 		FinishedAt        respjson.Field
 		Humanize          respjson.Field
+		Internal          respjson.Field
 		MaxSteps          respjson.Field
 		Message           respjson.Field
 		Output            respjson.Field
@@ -312,13 +349,13 @@ type TaskListItem struct {
 		RecordingEnabled  respjson.Field
 		RecordingID       respjson.Field
 		Source            respjson.Field
-		Stealth           respjson.Field
 		Steps             respjson.Field
 		StreamURL         respjson.Field
 		SubagentModel     respjson.Field
 		Succeeded         respjson.Field
 		Temperature       respjson.Field
 		UpdatedAt         respjson.Field
+		Visibility        respjson.Field
 		Vision            respjson.Field
 		VpnCountry        respjson.Field
 		ExtraFields       map[string]respjson.Field
@@ -375,6 +412,16 @@ const (
 	TaskListItemSourceAgent TaskListItemSource = "agent"
 )
 
+// Who may read the task: 'owner' for a normal task, 'agent' for a task started by
+// an agent on the owner's behalf (created with internal=true). Null for a task its
+// owner cannot read.
+type TaskListItemVisibility string
+
+const (
+	TaskListItemVisibilityOwner TaskListItemVisibility = "owner"
+	TaskListItemVisibilityAgent TaskListItemVisibility = "agent"
+)
+
 type TaskListItemVpnCountry string
 
 const (
@@ -391,9 +438,12 @@ const (
 type TaskResponse struct {
 	// The task
 	Task TaskListItem `json:"task" api:"required"`
+	// The task's screenshot Files in files-api, in index order
+	Artifacts []TaskResponseArtifact `json:"artifacts"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Task        respjson.Field
+		Artifacts   respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
 	} `json:"-"`
@@ -402,6 +452,24 @@ type TaskResponse struct {
 // Returns the unmodified JSON received from the API
 func (r TaskResponse) RawJSON() string { return r.JSON.raw }
 func (r *TaskResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type TaskResponseArtifact struct {
+	FileID string              `json:"fileId" api:"required" format:"uuid"`
+	Kind   constant.Screenshot `json:"kind" default:"screenshot"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		FileID      respjson.Field
+		Kind        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r TaskResponseArtifact) RawJSON() string { return r.JSON.raw }
+func (r *TaskResponseArtifact) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -441,6 +509,29 @@ type TaskGetStatusResponse struct {
 	Terminal bool `json:"terminal" api:"required"`
 	// Execution metadata for abnormal terminal outcomes
 	Execution TaskGetStatusResponseExecution `json:"execution" api:"nullable"`
+	// Why a failed task failed, as a stable category. Known values: device_not_ready:
+	// the device could not be acquired; device_lookup_failed: the device could not be
+	// looked up; device_busy: another task held the device past the wait;
+	// device_recording_unsupported: the device cannot record video as requested;
+	// device_lease_lost: the device lease was lost during the run;
+	// insufficient_credit: credit ran out during the run; execution_timeout: the task
+	// exceeded its time limit; worker_lost: the worker died or could not settle the
+	// task; agent_failed: the agent failed or ended without a result;
+	// task_enqueue_failed: the task could not be queued; task_dispatch_failed: the
+	// queued task could not be dispatched; credential_reference_invalid: a referenced
+	// credential is missing or changed; credential_service_unavailable: credentials
+	// could not be validated; payment_cards_unsupported_engine: the agent engine does
+	// not support payment cards; card_approval_denied: the card approval was denied;
+	// card_approval_expired: the card approval expired; card_approval_unavailable: the
+	// card approval could not be requested. Null for tasks that did not fail, were
+	// cancelled, or failed before this field existed. Open string: new values may be
+	// added.
+	FailureCode string `json:"failureCode" api:"nullable"`
+	// The owning service's code for failureCode, passed through unchanged, for example
+	// DEVICE_UNAVAILABLE, DEVICE_PARKING, DEVICE_BUSY or DEVICE_RECORDING_UNSUPPORTED
+	// for the device codes. Null when there is none. Open string: new values may be
+	// added.
+	FailureReasonCode string `json:"failureReasonCode" api:"nullable"`
 	// The last agent response (FastAgentResponseEvent or ManagerPlanEvent)
 	LastResponse map[string]any `json:"lastResponse" api:"nullable"`
 	// The agent's final answer or failure reason
@@ -462,6 +553,8 @@ type TaskGetStatusResponse struct {
 		Status            respjson.Field
 		Terminal          respjson.Field
 		Execution         respjson.Field
+		FailureCode       respjson.Field
+		FailureReasonCode respjson.Field
 		LastResponse      respjson.Field
 		Message           respjson.Field
 		Output            respjson.Field
@@ -812,11 +905,13 @@ type TaskGetTrajectoryResponseTrajectoryUnionData struct {
 	StreamURL string `json:"streamUrl"`
 	// This field is from variant
 	// [TaskGetTrajectoryResponseTrajectoryTrajectoryExceptionEventData].
-	Exception string `json:"exception"`
-	Reason    string `json:"reason"`
-	Index     int64  `json:"index"`
-	URL       string `json:"url"`
-	Success   bool   `json:"success"`
+	Exception         string `json:"exception"`
+	FailureCode       string `json:"failureCode"`
+	FailureReasonCode string `json:"failureReasonCode"`
+	Reason            string `json:"reason"`
+	Index             int64  `json:"index"`
+	URL               string `json:"url"`
+	Success           bool   `json:"success"`
 	// This field is from variant
 	// [TaskGetTrajectoryResponseTrajectoryTrajectoryResultEventData].
 	Message string `json:"message"`
@@ -894,6 +989,8 @@ type TaskGetTrajectoryResponseTrajectoryUnionData struct {
 		Status                                                          respjson.Field
 		StreamURL                                                       respjson.Field
 		Exception                                                       respjson.Field
+		FailureCode                                                     respjson.Field
+		FailureReasonCode                                               respjson.Field
 		Reason                                                          respjson.Field
 		Index                                                           respjson.Field
 		URL                                                             respjson.Field
@@ -1050,7 +1147,11 @@ func (r *TaskGetTrajectoryResponseTrajectoryTrajectoryCreatedEvent) UnmarshalJSO
 }
 
 type TaskGetTrajectoryResponseTrajectoryTrajectoryCreatedEventData struct {
-	ID        string `json:"id" api:"required"`
+	ID string `json:"id" api:"required"`
+	// Deprecated: build the stream viewer from deviceId and a stream token from POST
+	// /v1/identity/stream-keys (SDK: streamTokens.create).
+	//
+	// Deprecated: deprecated
 	StreamURL string `json:"streamUrl" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -1091,11 +1192,36 @@ func (r *TaskGetTrajectoryResponseTrajectoryTrajectoryExceptionEvent) UnmarshalJ
 
 type TaskGetTrajectoryResponseTrajectoryTrajectoryExceptionEventData struct {
 	Exception string `json:"exception" api:"required"`
+	// Why a failed task failed, as a stable category. Known values: device_not_ready:
+	// the device could not be acquired; device_lookup_failed: the device could not be
+	// looked up; device_busy: another task held the device past the wait;
+	// device_recording_unsupported: the device cannot record video as requested;
+	// device_lease_lost: the device lease was lost during the run;
+	// insufficient_credit: credit ran out during the run; execution_timeout: the task
+	// exceeded its time limit; worker_lost: the worker died or could not settle the
+	// task; agent_failed: the agent failed or ended without a result;
+	// task_enqueue_failed: the task could not be queued; task_dispatch_failed: the
+	// queued task could not be dispatched; credential_reference_invalid: a referenced
+	// credential is missing or changed; credential_service_unavailable: credentials
+	// could not be validated; payment_cards_unsupported_engine: the agent engine does
+	// not support payment cards; card_approval_denied: the card approval was denied;
+	// card_approval_expired: the card approval expired; card_approval_unavailable: the
+	// card approval could not be requested. Null for tasks that did not fail, were
+	// cancelled, or failed before this field existed. Open string: new values may be
+	// added.
+	FailureCode string `json:"failureCode" api:"nullable"`
+	// The owning service's code for failureCode, passed through unchanged, for example
+	// DEVICE_UNAVAILABLE, DEVICE_PARKING, DEVICE_BUSY or DEVICE_RECORDING_UNSUPPORTED
+	// for the device codes. Null when there is none. Open string: new values may be
+	// added.
+	FailureReasonCode string `json:"failureReasonCode" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Exception   respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		Exception         respjson.Field
+		FailureCode       respjson.Field
+		FailureReasonCode respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
 	} `json:"-"`
 }
 
@@ -1280,18 +1406,43 @@ func (r *TaskGetTrajectoryResponseTrajectoryTrajectoryResultEvent) UnmarshalJSON
 
 // Final result event of a task.
 type TaskGetTrajectoryResponseTrajectoryTrajectoryResultEventData struct {
-	Message          string         `json:"message" api:"nullable"`
-	Steps            int64          `json:"steps" api:"nullable"`
-	StructuredOutput map[string]any `json:"structured_output" api:"nullable"`
-	Success          bool           `json:"success" api:"nullable"`
+	// Why a failed task failed, as a stable category. Known values: device_not_ready:
+	// the device could not be acquired; device_lookup_failed: the device could not be
+	// looked up; device_busy: another task held the device past the wait;
+	// device_recording_unsupported: the device cannot record video as requested;
+	// device_lease_lost: the device lease was lost during the run;
+	// insufficient_credit: credit ran out during the run; execution_timeout: the task
+	// exceeded its time limit; worker_lost: the worker died or could not settle the
+	// task; agent_failed: the agent failed or ended without a result;
+	// task_enqueue_failed: the task could not be queued; task_dispatch_failed: the
+	// queued task could not be dispatched; credential_reference_invalid: a referenced
+	// credential is missing or changed; credential_service_unavailable: credentials
+	// could not be validated; payment_cards_unsupported_engine: the agent engine does
+	// not support payment cards; card_approval_denied: the card approval was denied;
+	// card_approval_expired: the card approval expired; card_approval_unavailable: the
+	// card approval could not be requested. Null for tasks that did not fail, were
+	// cancelled, or failed before this field existed. Open string: new values may be
+	// added.
+	FailureCode string `json:"failureCode" api:"nullable"`
+	// The owning service's code for failureCode, passed through unchanged, for example
+	// DEVICE_UNAVAILABLE, DEVICE_PARKING, DEVICE_BUSY or DEVICE_RECORDING_UNSUPPORTED
+	// for the device codes. Null when there is none. Open string: new values may be
+	// added.
+	FailureReasonCode string         `json:"failureReasonCode" api:"nullable"`
+	Message           string         `json:"message" api:"nullable"`
+	Steps             int64          `json:"steps" api:"nullable"`
+	StructuredOutput  map[string]any `json:"structured_output" api:"nullable"`
+	Success           bool           `json:"success" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Message          respjson.Field
-		Steps            respjson.Field
-		StructuredOutput respjson.Field
-		Success          respjson.Field
-		ExtraFields      map[string]respjson.Field
-		raw              string
+		FailureCode       respjson.Field
+		FailureReasonCode respjson.Field
+		Message           respjson.Field
+		Steps             respjson.Field
+		StructuredOutput  respjson.Field
+		Success           respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
 	} `json:"-"`
 }
 
@@ -2230,7 +2381,11 @@ type TaskRunResponse struct {
 	// Any of "prepared", "queued", "created", "running", "cancelling", "completed",
 	// "failed", "cancelled".
 	Status TaskRunResponseStatus `json:"status" api:"required"`
-	// The URL of the stream (null when queued)
+	// The URL of the stream (null when queued). Deprecated: build the stream viewer
+	// from deviceId and a stream token from POST /v1/identity/stream-keys (SDK:
+	// streamTokens.create).
+	//
+	// Deprecated: deprecated
 	StreamURL string `json:"streamUrl" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -2408,6 +2563,8 @@ func (r *TaskStopResponse) UnmarshalJSON(data []byte) error {
 type TaskListParams struct {
 	// Only tasks created by this user id.
 	CreatedBy param.Opt[string] `query:"createdBy,omitzero" format:"uuid" json:"-"`
+	// Only tasks that ran on this device.
+	DeviceID param.Opt[string] `query:"deviceId,omitzero" format:"uuid" json:"-"`
 	// Search in task description.
 	Query param.Opt[string] `query:"query,omitzero" json:"-"`
 	// Only tasks created by the calling user.
@@ -2488,8 +2645,7 @@ type TaskRunParams struct {
 	DisplayID param.Opt[int64] `json:"displayId,omitzero"`
 	// Maximum agent execution time in seconds (1–2700).
 	ExecutionTimeout param.Opt[int64] `json:"executionTimeout,omitzero"`
-	// Request human-like input where supported by the device. Replaces the deprecated
-	// stealth field; both must agree when supplied together.
+	// Request human-like input where supported by the device.
 	Humanize param.Opt[bool] `json:"humanize,omitzero"`
 	// Mark a task started by an agent or worker on the user's behalf. It is listed as
 	// source='agent' (excluded from source='api' lists) and its events carry
@@ -2505,8 +2661,6 @@ type TaskRunParams struct {
 	Reasoning param.Opt[bool]   `json:"reasoning,omitzero"`
 	// Record device video for the whole task and persist a retrievable reference
 	RecordingEnabled param.Opt[bool] `json:"recordingEnabled,omitzero"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
-	Stealth param.Opt[bool] `json:"stealth,omitzero"`
 	// LLM model used by sub-agent roles: executor, app_opener, structured_output
 	SubagentModel param.Opt[string] `json:"subagentModel,omitzero"`
 	// Deprecated and ignored. Sampling behavior is controlled by the model provider.
@@ -2570,8 +2724,7 @@ type TaskRunStreamedParams struct {
 	DisplayID param.Opt[int64] `json:"displayId,omitzero"`
 	// Maximum agent execution time in seconds (1–2700).
 	ExecutionTimeout param.Opt[int64] `json:"executionTimeout,omitzero"`
-	// Request human-like input where supported by the device. Replaces the deprecated
-	// stealth field; both must agree when supplied together.
+	// Request human-like input where supported by the device.
 	Humanize param.Opt[bool] `json:"humanize,omitzero"`
 	// Mark a task started by an agent or worker on the user's behalf. It is listed as
 	// source='agent' (excluded from source='api' lists) and its events carry
@@ -2587,8 +2740,6 @@ type TaskRunStreamedParams struct {
 	Reasoning param.Opt[bool]   `json:"reasoning,omitzero"`
 	// Record device video for the whole task and persist a retrievable reference
 	RecordingEnabled param.Opt[bool] `json:"recordingEnabled,omitzero"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
-	Stealth param.Opt[bool] `json:"stealth,omitzero"`
 	// LLM model used by sub-agent roles: executor, app_opener, structured_output
 	SubagentModel param.Opt[string] `json:"subagentModel,omitzero"`
 	// Deprecated and ignored. Sampling behavior is controlled by the model provider.

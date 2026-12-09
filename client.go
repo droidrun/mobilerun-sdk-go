@@ -18,6 +18,7 @@ import (
 // directly, and instead use the [NewClient] method instead.
 type Client struct {
 	options      []option.RequestOption
+	AI           AIService
 	Apps         AppService
 	Credentials  CredentialService
 	Devices      DeviceService
@@ -33,7 +34,9 @@ type Client struct {
 	Webhooks     WebhookService
 	Mailboxes    MailboxService
 	RoutineFiles RoutineFileService
+	Routines     RoutineService
 	Files        FileService
+	Marketplace  MarketplaceService
 	Agents       AgentService
 	Assistant    AssistantService
 	Messages     MessageService
@@ -71,6 +74,7 @@ func NewClient(opts ...option.RequestOption) (r Client) {
 
 	r = Client{options: opts}
 
+	r.AI = NewAIService(opts...)
 	r.Apps = NewAppService(opts...)
 	r.Credentials = NewCredentialService(opts...)
 	r.Devices = NewDeviceService(opts...)
@@ -85,7 +89,9 @@ func NewClient(opts ...option.RequestOption) (r Client) {
 	r.Webhooks = NewWebhookService(opts...)
 	r.Mailboxes = NewMailboxService(opts...)
 	r.RoutineFiles = NewRoutineFileService(opts...)
+	r.Routines = NewRoutineService(opts...)
 	r.Files = NewFileService(opts...)
+	r.Marketplace = NewMarketplaceService(opts...)
 	r.Agents = NewAgentService(opts...)
 	r.Assistant = NewAssistantService(opts...)
 	r.Messages = NewMessageService(opts...)
