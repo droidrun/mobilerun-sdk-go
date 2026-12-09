@@ -27,8 +27,7 @@ func TestWorkflowFlowNewWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Flows.New(context.TODO(), mobilerun.WorkflowFlowNewParams{
-		Name:      "x",
-		TriggerID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+		Name: "x",
 		Actions: []mobilerun.WorkflowFlowNewParamsAction{{
 			ActionID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 			Position: 0,
@@ -80,6 +79,34 @@ func TestWorkflowFlowNewWithOptionalParams(t *testing.T) {
 		SaveSandboxLogs:        mobilerun.Bool(true),
 		SelfHealingEnabled:     mobilerun.Bool(true),
 		SelfHealingMaxAttempts: mobilerun.Int(1),
+		Trigger: mobilerun.WorkflowFlowNewParamsTrigger{
+			Activation: "event",
+			Name:       "x",
+			Conditions: mobilerun.WorkflowFlowNewParamsTriggerConditions{
+				All: []any{map[string]any{}},
+				Any: []any{map[string]any{}},
+			},
+			CustomPayloadSchema: map[string]any{
+				"foo": "bar",
+			},
+			Description: mobilerun.String("description"),
+			EventType:   mobilerun.String("eventType"),
+			Payload: map[string]any{
+				"foo": "bar",
+			},
+			ScheduleRule: mobilerun.WorkflowFlowNewParamsTriggerScheduleRule{
+				Type:       "once",
+				DateTime:   mobilerun.String("dateTime"),
+				Expression: mobilerun.String("expression"),
+				Jitter: mobilerun.WorkflowFlowNewParamsTriggerScheduleRuleJitter{
+					AfterMinutes:  mobilerun.Int(0),
+					BeforeMinutes: mobilerun.Int(0),
+				},
+				Rrule: mobilerun.String("rrule"),
+			},
+			Timezone: mobilerun.String("timezone"),
+		},
+		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
@@ -130,6 +157,32 @@ func TestWorkflowFlowUpdateWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 		mobilerun.WorkflowFlowUpdateParams{
+			Actions: []mobilerun.WorkflowFlowUpdateParamsAction{{
+				ActionID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+				Position: 0,
+				Children: []mobilerun.WorkflowFlowUpdateParamsActionChild{{
+					ActionID:        "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
+					Position:        0,
+					ContinueOnError: mobilerun.Bool(true),
+					Key:             mobilerun.String("key"),
+					NameOverride:    mobilerun.String("x"),
+					OverridesProperty: mobilerun.WorkflowFlowUpdateParamsActionChildOverrides{
+						Params: map[string]any{
+							"foo": "bar",
+						},
+					},
+					RecordingEnabled: mobilerun.Bool(true),
+				}},
+				ContinueOnError: mobilerun.Bool(true),
+				Key:             mobilerun.String("key"),
+				NameOverride:    mobilerun.String("x"),
+				OverridesProperty: mobilerun.WorkflowFlowUpdateParamsActionOverrides{
+					Params: map[string]any{
+						"foo": "bar",
+					},
+				},
+				RecordingEnabled: mobilerun.Bool(true),
+			}},
 			CooldownScope:   mobilerun.WorkflowFlowUpdateParamsCooldownScopeFlow,
 			CooldownSeconds: mobilerun.Int(0),
 			Delivery: mobilerun.WorkflowFlowUpdateParamsDelivery{
@@ -157,7 +210,34 @@ func TestWorkflowFlowUpdateWithOptionalParams(t *testing.T) {
 			SaveSandboxLogs:        mobilerun.Bool(true),
 			SelfHealingEnabled:     mobilerun.Bool(true),
 			SelfHealingMaxAttempts: mobilerun.Int(1),
-			TriggerID:              mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+			Trigger: mobilerun.WorkflowFlowUpdateParamsTrigger{
+				Activation: "event",
+				Conditions: mobilerun.WorkflowFlowUpdateParamsTriggerConditions{
+					All: []any{map[string]any{}},
+					Any: []any{map[string]any{}},
+				},
+				CustomPayloadSchema: map[string]any{
+					"foo": "bar",
+				},
+				Description: mobilerun.String("description"),
+				EventType:   mobilerun.String("eventType"),
+				Name:        mobilerun.String("x"),
+				Payload: map[string]any{
+					"foo": "bar",
+				},
+				ScheduleRule: mobilerun.WorkflowFlowUpdateParamsTriggerScheduleRule{
+					Type:       "once",
+					DateTime:   mobilerun.String("dateTime"),
+					Expression: mobilerun.String("expression"),
+					Jitter: mobilerun.WorkflowFlowUpdateParamsTriggerScheduleRuleJitter{
+						AfterMinutes:  mobilerun.Int(0),
+						BeforeMinutes: mobilerun.Int(0),
+					},
+					Rrule: mobilerun.String("rrule"),
+				},
+				Timezone: mobilerun.String("timezone"),
+			},
+			TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		},
 	)
 	if err != nil {
@@ -183,7 +263,7 @@ func TestWorkflowFlowListWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Flows.List(context.TODO(), mobilerun.WorkflowFlowListParams{
-		AgentID:          mobilerun.WorkflowFlowListParamsAgentIDUnassigned,
+		AgentID:          []string{"unassigned"},
 		CreatedBy:        mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		Enabled:          mobilerun.WorkflowFlowListParamsEnabledTrue,
 		Mine:             mobilerun.WorkflowFlowListParamsMineTrue,

@@ -37,6 +37,7 @@ func TestComputeFunctionValidationNewWithOptionalParams(t *testing.T) {
 			Hosts:  []string{"string"},
 			Scopes: []string{"_lk___klzn__.____uu"},
 		},
+		RuntimeVersion: mobilerun.String("runtimeVersion"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error

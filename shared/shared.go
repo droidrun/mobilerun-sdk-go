@@ -183,6 +183,7 @@ func (r *DeviceSpecParam) UnmarshalJSON(data []byte) error {
 type DeviceSpecProxyParam struct {
 	Name    param.Opt[string]           `json:"name,omitzero"`
 	SmartIP param.Opt[bool]             `json:"smartIp,omitzero"`
+	Byo     DeviceSpecProxyByoParam     `json:"byo,omitzero"`
 	Connect DeviceSpecProxyConnectParam `json:"connect,omitzero"`
 	Socks5  DeviceSpecProxySocks5Param  `json:"socks5,omitzero"`
 	paramObj
@@ -193,6 +194,22 @@ func (r DeviceSpecProxyParam) MarshalJSON() (data []byte, err error) {
 	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *DeviceSpecProxyParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The property ID is required.
+type DeviceSpecProxyByoParam struct {
+	// Id of a BYO proxy saved in your account (GET /proxies); its credentials are
+	// fetched server-side.
+	ID string `json:"id" api:"required" format:"uuid"`
+	paramObj
+}
+
+func (r DeviceSpecProxyByoParam) MarshalJSON() (data []byte, err error) {
+	type shadow DeviceSpecProxyByoParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *DeviceSpecProxyByoParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
