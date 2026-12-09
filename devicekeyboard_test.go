@@ -94,7 +94,6 @@ func TestDeviceKeyboardWriteWithOptionalParams(t *testing.T) {
 			CompletionMode:   mobilerun.DeviceKeyboardWriteParamsCompletionModeAccepted,
 			ErrorRate:        mobilerun.Float(0),
 			Humanize:         mobilerun.Bool(true),
-			Stealth:          mobilerun.Bool(true),
 			Wpm:              mobilerun.Int(0),
 			XDeviceDisplayID: mobilerun.Int(0),
 		},
