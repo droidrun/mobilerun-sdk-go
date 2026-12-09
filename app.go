@@ -106,14 +106,16 @@ func (r *AppService) ConfirmUpload(ctx context.Context, id string, opts ...optio
 // `Idempotent-Replayed: true`, and never creates a second version. An
 // Idempotency-Key is honoured for 7 days; after that it behaves like a fresh
 // request. A replay whose version was deleted is a 404; a replay whose version
-// already left the queued state is a 409 `idempotency_key_consumed`; a replay that
-// cannot get the version lock within 5 s is a 409
+// already left the queued state is a 409 `idempotency_key_consumed`; a request for
+// a version code that is already available is a 409 and leaves that version
+// unchanged; a replay that cannot get the version lock within 5 s is a 409
 // `idempotency_request_in_progress`. Every response produced by a replay,
 // including those 404/409 errors, carries `Idempotent-Replayed: true`. A same-key
 // request still in flight after a 5 s wait is a 409
-// `idempotency_request_in_progress` (retry after `Retry-After`). If signing fails,
-// nothing is persisted (with or without a key) and the same request, key included,
-// can be retried.
+// `idempotency_request_in_progress` (retry after `Retry-After`). With Files
+// enabled, every member requires measured sizeBytes (400 if missing). Returns
+// canonical uploads; legacy mints return r2UploadUrls. Files identities persist
+// across target failures so the same key can resume the same members.
 func (r *AppService) NewSignedUploadURL(ctx context.Context, body AppNewSignedUploadURLParams, opts ...option.RequestOption) (res *AppNewSignedUploadURLResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "apps/create-signed-upload-url"
@@ -134,7 +136,8 @@ func (r *AppService) ListVersions(ctx context.Context, id string, opts ...option
 	return res, err
 }
 
-// Sets the app status to failed.
+// Sets a queued app version to failed. Already-failed versions return success; any
+// other status (for example available) is a 409 and stays unchanged.
 func (r *AppService) MarkFailed(ctx context.Context, id string, opts ...option.RequestOption) (res *AppMarkFailedResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if id == "" {
@@ -560,9 +563,33 @@ func (r *AppGetResponse) UnmarshalJSON(data []byte) error {
 }
 
 type AppListResponse struct {
-	ID            string    `json:"id" api:"required" format:"uuid"`
-	AppStoreID    int64     `json:"appStoreId" api:"required"`
-	BundleID      string    `json:"bundleId" api:"required"`
+	ID         string `json:"id" api:"required" format:"uuid"`
+	AppStoreID int64  `json:"appStoreId" api:"required"`
+	BundleID   string `json:"bundleId" api:"required"`
+	// ISO 3166-1 alpha-2 codes of every country in which this app has an installable
+	// build visible to you, sorted.
+	//
+	// Any of "AF", "AL", "DZ", "AS", "AD", "AO", "AI", "AQ", "AG", "AR", "AM", "AW",
+	// "AP", "AU", "AT", "AZ", "BS", "BH", "BD", "BB", "BY", "BE", "BZ", "BJ", "BM",
+	// "BT", "BO", "BQ", "BA", "BW", "BV", "BR", "IO", "BN", "BG", "BF", "BI", "KH",
+	// "CM", "CA", "CV", "KY", "CF", "TD", "CL", "CN", "CX", "CC", "CO", "KM", "CG",
+	// "CD", "CK", "CR", "HR", "CU", "CW", "CY", "CZ", "CI", "DK", "DJ", "DM", "DO",
+	// "EC", "EG", "SV", "GQ", "ER", "EE", "ET", "FK", "FO", "FJ", "FI", "FR", "GF",
+	// "PF", "TF", "GA", "GM", "GE", "DE", "GH", "GI", "GR", "GL", "GD", "GP", "GU",
+	// "GT", "GG", "GN", "GW", "GY", "HT", "HM", "VA", "HN", "HK", "HU", "IS", "IN",
+	// "ID", "IR", "IQ", "IE", "IM", "IL", "IT", "JM", "JP", "JE", "JO", "KZ", "KE",
+	// "KI", "KR", "KW", "KG", "LA", "LV", "LB", "LS", "LR", "LY", "LI", "LT", "LU",
+	// "MO", "MG", "MW", "MY", "MV", "ML", "MT", "MH", "MQ", "MR", "MU", "YT", "MX",
+	// "FM", "MD", "MC", "MN", "ME", "MS", "MA", "MZ", "MM", "NA", "NR", "NP", "NL",
+	// "AN", "NC", "NZ", "NI", "NE", "NG", "NU", "NF", "KP", "MK", "MP", "NO", "OM",
+	// "PK", "PW", "PS", "PA", "PG", "PY", "PE", "PH", "PN", "PL", "PT", "PR", "QA",
+	// "RE", "RO", "RU", "RW", "BL", "SH", "KN", "LC", "MF", "PM", "VC", "WS", "SM",
+	// "ST", "SA", "SN", "RS", "CS", "SC", "SL", "SG", "SX", "SK", "SI", "SB", "SO",
+	// "ZA", "GS", "SS", "ES", "LK", "SD", "SR", "SJ", "SZ", "SE", "CH", "SY", "TW",
+	// "TJ", "TZ", "TH", "TL", "TG", "TK", "TO", "TT", "TN", "TR", "TM", "TC", "TV",
+	// "UG", "UA", "AE", "GB", "US", "UM", "UY", "UZ", "VU", "VE", "VN", "VG", "VI",
+	// "WF", "EH", "YE", "ZM", "ZW", "AX".
+	Countries     []string  `json:"countries" api:"required"`
 	CreatedAt     time.Time `json:"createdAt" api:"required" format:"date-time"`
 	Description   string    `json:"description" api:"required"`
 	DeveloperName string    `json:"developerName" api:"required"`
@@ -577,6 +604,7 @@ type AppListResponse struct {
 		ID            respjson.Field
 		AppStoreID    respjson.Field
 		BundleID      respjson.Field
+		Countries     respjson.Field
 		CreatedAt     respjson.Field
 		Description   respjson.Field
 		DeveloperName respjson.Field
@@ -644,15 +672,16 @@ func (r *AppConfirmUploadResponse) UnmarshalJSON(data []byte) error {
 type AppNewSignedUploadURLResponse struct {
 	// App ID
 	AppID string `json:"appId" api:"required" format:"uuid"`
-	// Pre-signed upload URLs for uploading app files
-	R2UploadURLs []AppNewSignedUploadURLResponseR2UploadURL `json:"r2UploadUrls" api:"required"`
 	// App version ID
-	VersionID string `json:"versionId" api:"required" format:"uuid"`
+	VersionID    string                                     `json:"versionId" api:"required" format:"uuid"`
+	R2UploadURLs []AppNewSignedUploadURLResponseR2UploadURL `json:"r2UploadUrls"`
+	Uploads      []AppNewSignedUploadURLResponseUpload      `json:"uploads"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		AppID        respjson.Field
-		R2UploadURLs respjson.Field
 		VersionID    respjson.Field
+		R2UploadURLs respjson.Field
+		Uploads      respjson.Field
 		ExtraFields  map[string]respjson.Field
 		raw          string
 	} `json:"-"`
@@ -679,6 +708,124 @@ type AppNewSignedUploadURLResponseR2UploadURL struct {
 // Returns the unmodified JSON received from the API
 func (r AppNewSignedUploadURLResponseR2UploadURL) RawJSON() string { return r.JSON.raw }
 func (r *AppNewSignedUploadURLResponseR2UploadURL) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type AppNewSignedUploadURLResponseUpload struct {
+	File   AppNewSignedUploadURLResponseUploadFile   `json:"file" api:"required"`
+	Upload AppNewSignedUploadURLResponseUploadUpload `json:"upload" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		File        respjson.Field
+		Upload      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r AppNewSignedUploadURLResponseUpload) RawJSON() string { return r.JSON.raw }
+func (r *AppNewSignedUploadURLResponseUpload) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type AppNewSignedUploadURLResponseUploadFile struct {
+	ID string `json:"id" api:"required" format:"uuid"`
+	// What the File is when attached to a run as an artifact; null when it may not be
+	// one. Derived from `purpose`.
+	//
+	// Any of "output", "screenshot", "recording", "log".
+	ArtifactKind string                                            `json:"artifactKind" api:"required"`
+	AttachedTo   AppNewSignedUploadURLResponseUploadFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed       bool                                              `json:"billed" api:"required"`
+	CreatedAt    time.Time                                         `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy    string                                            `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		ArtifactKind respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r AppNewSignedUploadURLResponseUploadFile) RawJSON() string { return r.JSON.raw }
+func (r *AppNewSignedUploadURLResponseUploadFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type AppNewSignedUploadURLResponseUploadFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r AppNewSignedUploadURLResponseUploadFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *AppNewSignedUploadURLResponseUploadFileAttachedTo) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type AppNewSignedUploadURLResponseUploadUpload struct {
+	ExpiresAt time.Time         `json:"expiresAt" api:"required" format:"date-time"`
+	Headers   map[string]string `json:"headers" api:"required"`
+	// Any of "PUT".
+	Method string `json:"method" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExpiresAt   respjson.Field
+		Headers     respjson.Field
+		Method      respjson.Field
+		URL         respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r AppNewSignedUploadURLResponseUploadUpload) RawJSON() string { return r.JSON.raw }
+func (r *AppNewSignedUploadURLResponseUploadUpload) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -862,10 +1009,12 @@ func (r *AppNewSignedUploadURLParams) UnmarshalJSON(data []byte) error {
 // The properties ContentType, FileName are required.
 type AppNewSignedUploadURLParamsFile struct {
 	// Any of "application/vnd.android.package-archive", "application/octet-stream",
-	// "application/zip".
+	// "application/zip", "application/x-itunes-ipa".
 	ContentType string            `json:"contentType,omitzero" api:"required"`
 	FileName    string            `json:"fileName" api:"required"`
 	Sha256      param.Opt[string] `json:"sha256,omitzero"`
+	// Measured member bytes. Required (400) when Files storage is enabled.
+	SizeBytes param.Opt[int64] `json:"sizeBytes,omitzero"`
 	paramObj
 }
 
@@ -879,7 +1028,7 @@ func (r *AppNewSignedUploadURLParamsFile) UnmarshalJSON(data []byte) error {
 
 func init() {
 	apijson.RegisterFieldValidator[AppNewSignedUploadURLParamsFile](
-		"contentType", "application/vnd.android.package-archive", "application/octet-stream", "application/zip",
+		"contentType", "application/vnd.android.package-archive", "application/octet-stream", "application/zip", "application/x-itunes-ipa",
 	)
 }
 
