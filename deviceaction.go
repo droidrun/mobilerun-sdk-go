@@ -184,9 +184,7 @@ type DeviceActionSwipeParams struct {
 	// so content moves by about the finger travel. Supported on Android cloud phones.
 	HoldMs param.Opt[int64] `json:"holdMs,omitzero"`
 	// Request human-like input where supported by the device. Defaults to false.
-	Humanize param.Opt[bool] `json:"humanize,omitzero"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
-	Stealth          param.Opt[bool]  `json:"stealth,omitzero"`
+	Humanize         param.Opt[bool]  `json:"humanize,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`
 	paramObj
 }
@@ -203,9 +201,7 @@ type DeviceActionTapParams struct {
 	X int64 `json:"x" api:"required"`
 	Y int64 `json:"y" api:"required"`
 	// Request human-like input where supported by the device. Defaults to false.
-	Humanize param.Opt[bool] `json:"humanize,omitzero"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
-	Stealth          param.Opt[bool]  `json:"stealth,omitzero"`
+	Humanize         param.Opt[bool]  `json:"humanize,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`
 	paramObj
 }

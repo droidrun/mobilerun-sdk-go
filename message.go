@@ -81,19 +81,43 @@ func (r *MessageService) ListAutoPaging(ctx context.Context, query MessageListPa
 }
 
 type PublicMessageRow struct {
-	ID             string                         `json:"id" api:"required" format:"uuid"`
-	Body           string                         `json:"body" api:"required"`
+	ID string `json:"id" api:"required" format:"uuid"`
+	// The message a reaction targets; null when it is not a reaction or that message
+	// is not stored.
+	AssociatedMessageID string `json:"associatedMessageId" api:"required" format:"uuid"`
+	Body                string `json:"body" api:"required"`
+	// Channel the message came over, as reported by the phone or line; null when
+	// unknown.
+	//
+	// Any of "sms", "rcs", "imessage".
+	Channel        PublicMessageRowChannel        `json:"channel" api:"required"`
 	Classification PublicMessageRowClassification `json:"classification" api:"required"`
 	CreatedAt      time.Time                      `json:"createdAt" api:"required" format:"date-time"`
-	DeliveryStatus string                         `json:"deliveryStatus" api:"required"`
-	DetectedSender string                         `json:"detectedSender" api:"required"`
+	// Progress of a requested delete; `null` when no delete was requested.
+	Deletion       MessageDeletion `json:"deletion" api:"required"`
+	DeliveryStatus string          `json:"deliveryStatus" api:"required"`
+	DetectedSender string          `json:"detectedSender" api:"required"`
 	// Any of "inbound", "outbound".
-	Direction    PublicMessageRowDirection `json:"direction" api:"required"`
-	EsimID       string                    `json:"esimId" api:"required" format:"uuid"`
-	OccurredAt   time.Time                 `json:"occurredAt" api:"required" format:"date-time"`
-	PeerKey      string                    `json:"peerKey" api:"required"`
-	PeerNumber   string                    `json:"peerNumber" api:"required"`
-	ProviderCode string                    `json:"providerCode" api:"required"`
+	Direction PublicMessageRowDirection `json:"direction" api:"required"`
+	// When the message was last edited on the phone; null when never edited.
+	EditedAt time.Time `json:"editedAt" api:"required" format:"date-time"`
+	EsimID   string    `json:"esimId" api:"required" format:"uuid"`
+	// Whether the phone reports attachments on the message; null when unknown.
+	HasAttachments bool `json:"hasAttachments" api:"required"`
+	// message, or reaction (tapback, emoji) to the message in associatedMessageId.
+	//
+	// Any of "message", "reaction".
+	Kind         PublicMessageRowKind `json:"kind" api:"required"`
+	OccurredAt   time.Time            `json:"occurredAt" api:"required" format:"date-time"`
+	PeerKey      string               `json:"peerKey" api:"required"`
+	PeerNumber   string               `json:"peerNumber" api:"required"`
+	ProviderCode string               `json:"providerCode" api:"required"`
+	// The message this one replies to; null when it is not a reply or that message is
+	// not stored.
+	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`
+	// When the message was retracted on the phone; null when not retracted. The body
+	// stays.
+	RetractedAt time.Time `json:"retractedAt" api:"required" format:"date-time"`
 	// Message status. Outbound messages move queued → sending → sent, or end at
 	// failed. `sent` means the mobile network accepted the message and is the final
 	// success status. `delivered` and `sent_unconfirmed` are kept for compatibility;
@@ -102,23 +126,35 @@ type PublicMessageRow struct {
 	// Any of "received", "queued", "claimed", "sending", "sent", "sent_unconfirmed",
 	// "delivered", "failed".
 	Status PublicMessageRowStatus `json:"status" api:"required"`
+	// The phone's own conversation id; only meaningful for messages of the same phone
+	// line.
+	ThreadRef string `json:"threadRef" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID             respjson.Field
-		Body           respjson.Field
-		Classification respjson.Field
-		CreatedAt      respjson.Field
-		DeliveryStatus respjson.Field
-		DetectedSender respjson.Field
-		Direction      respjson.Field
-		EsimID         respjson.Field
-		OccurredAt     respjson.Field
-		PeerKey        respjson.Field
-		PeerNumber     respjson.Field
-		ProviderCode   respjson.Field
-		Status         respjson.Field
-		ExtraFields    map[string]respjson.Field
-		raw            string
+		ID                  respjson.Field
+		AssociatedMessageID respjson.Field
+		Body                respjson.Field
+		Channel             respjson.Field
+		Classification      respjson.Field
+		CreatedAt           respjson.Field
+		Deletion            respjson.Field
+		DeliveryStatus      respjson.Field
+		DetectedSender      respjson.Field
+		Direction           respjson.Field
+		EditedAt            respjson.Field
+		EsimID              respjson.Field
+		HasAttachments      respjson.Field
+		Kind                respjson.Field
+		OccurredAt          respjson.Field
+		PeerKey             respjson.Field
+		PeerNumber          respjson.Field
+		ProviderCode        respjson.Field
+		ReplyToMessageID    respjson.Field
+		RetractedAt         respjson.Field
+		Status              respjson.Field
+		ThreadRef           respjson.Field
+		ExtraFields         map[string]respjson.Field
+		raw                 string
 	} `json:"-"`
 }
 
@@ -127,6 +163,16 @@ func (r PublicMessageRow) RawJSON() string { return r.JSON.raw }
 func (r *PublicMessageRow) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
+
+// Channel the message came over, as reported by the phone or line; null when
+// unknown.
+type PublicMessageRowChannel string
+
+const (
+	PublicMessageRowChannelSMS      PublicMessageRowChannel = "sms"
+	PublicMessageRowChannelRcs      PublicMessageRowChannel = "rcs"
+	PublicMessageRowChannelImessage PublicMessageRowChannel = "imessage"
+)
 
 type PublicMessageRowClassification struct {
 	Spam bool `json:"spam" api:"required"`
@@ -149,6 +195,14 @@ type PublicMessageRowDirection string
 const (
 	PublicMessageRowDirectionInbound  PublicMessageRowDirection = "inbound"
 	PublicMessageRowDirectionOutbound PublicMessageRowDirection = "outbound"
+)
+
+// message, or reaction (tapback, emoji) to the message in associatedMessageId.
+type PublicMessageRowKind string
+
+const (
+	PublicMessageRowKindMessage  PublicMessageRowKind = "message"
+	PublicMessageRowKindReaction PublicMessageRowKind = "reaction"
 )
 
 // Message status. Outbound messages move queued → sending → sent, or end at
