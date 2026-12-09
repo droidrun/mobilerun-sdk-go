@@ -100,11 +100,8 @@ type ActionCatalogEntry struct {
 	Provider ActionCatalogEntryProvider `json:"provider" api:"required"`
 	// Deprecated: use stepName.
 	//
-	// Any of "tasks_api", "devices_api", "agents_api", "webhooks", "integrations_api",
-	// "triggers_api", "sandbox_api".
-	//
 	// Deprecated: deprecated
-	Service ActionCatalogEntryService `json:"service" api:"required"`
+	Service string `json:"service" api:"required"`
 	// Public step name for routine document uses, e.g. files.upload or scripts.run.
 	StepName  string    `json:"stepName" api:"required"`
 	UpdatedAt time.Time `json:"updatedAt" api:"required" format:"date-time"`
@@ -153,19 +150,6 @@ const (
 	ActionCatalogEntryProviderMobilerun   ActionCatalogEntryProvider = "mobilerun"
 	ActionCatalogEntryProviderOneDrive    ActionCatalogEntryProvider = "oneDrive"
 	ActionCatalogEntryProviderGoogleDrive ActionCatalogEntryProvider = "googleDrive"
-)
-
-// Deprecated: use stepName.
-type ActionCatalogEntryService string
-
-const (
-	ActionCatalogEntryServiceTasksAPI        ActionCatalogEntryService = "tasks_api"
-	ActionCatalogEntryServiceDevicesAPI      ActionCatalogEntryService = "devices_api"
-	ActionCatalogEntryServiceAgentsAPI       ActionCatalogEntryService = "agents_api"
-	ActionCatalogEntryServiceWebhooks        ActionCatalogEntryService = "webhooks"
-	ActionCatalogEntryServiceIntegrationsAPI ActionCatalogEntryService = "integrations_api"
-	ActionCatalogEntryServiceTriggersAPI     ActionCatalogEntryService = "triggers_api"
-	ActionCatalogEntryServiceSandboxAPI      ActionCatalogEntryService = "sandbox_api"
 )
 
 // Why cloudRoutine is false: needs_device (the step needs a device),
@@ -221,13 +205,12 @@ const (
 type WorkflowActionCatalogListParams struct {
 	Page     param.Opt[int64] `query:"page,omitzero" json:"-"`
 	PageSize param.Opt[int64] `query:"pageSize,omitzero" json:"-"`
+	// Filter by service name.
+	Service param.Opt[string] `query:"service,omitzero" json:"-"`
 	// Restrict reads to the agent routine step surface.
 	//
 	// Any of "agent_routine".
 	Profile WorkflowActionCatalogListParamsProfile `query:"profile,omitzero" json:"-"`
-	// Any of "tasks_api", "devices_api", "agents_api", "webhooks", "integrations_api",
-	// "triggers_api", "sandbox_api".
-	Service WorkflowActionCatalogListParamsService `query:"service,omitzero" json:"-"`
 	paramObj
 }
 
@@ -245,16 +228,4 @@ type WorkflowActionCatalogListParamsProfile string
 
 const (
 	WorkflowActionCatalogListParamsProfileAgentRoutine WorkflowActionCatalogListParamsProfile = "agent_routine"
-)
-
-type WorkflowActionCatalogListParamsService string
-
-const (
-	WorkflowActionCatalogListParamsServiceTasksAPI        WorkflowActionCatalogListParamsService = "tasks_api"
-	WorkflowActionCatalogListParamsServiceDevicesAPI      WorkflowActionCatalogListParamsService = "devices_api"
-	WorkflowActionCatalogListParamsServiceAgentsAPI       WorkflowActionCatalogListParamsService = "agents_api"
-	WorkflowActionCatalogListParamsServiceWebhooks        WorkflowActionCatalogListParamsService = "webhooks"
-	WorkflowActionCatalogListParamsServiceIntegrationsAPI WorkflowActionCatalogListParamsService = "integrations_api"
-	WorkflowActionCatalogListParamsServiceTriggersAPI     WorkflowActionCatalogListParamsService = "triggers_api"
-	WorkflowActionCatalogListParamsServiceSandboxAPI      WorkflowActionCatalogListParamsService = "sandbox_api"
 )
