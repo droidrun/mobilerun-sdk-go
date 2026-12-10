@@ -36,9 +36,10 @@ func NewDeviceProxyService(opts ...option.RequestOption) (r DeviceProxyService) 
 	return
 }
 
-// Routes the device's traffic through a SOCKS5 proxy supplied in the request body,
-// replacing any existing connection. A smartIp option can be used to select an IP
-// automatically; the legacy flat host/port/user/password fields remain supported.
+// Routes the device's traffic through an inline socks5 proxy, a saved BYO proxy
+// (byo.id), or Mobilerun Connect (connect.id or connect.country), replacing any
+// existing connection. smartIp aligns device settings with the proxy exit IP. The
+// legacy flat host/port/user/password fields remain supported.
 func (r *DeviceProxyService) Connect(ctx context.Context, deviceID string, params DeviceProxyConnectParams, opts ...option.RequestOption) (err error) {
 	if !param.IsOmitted(params.XDeviceDisplayID) {
 		opts = append(opts, option.WithHeader("X-Device-Display-ID", fmt.Sprintf("%v", params.XDeviceDisplayID.Value)))
@@ -72,7 +73,7 @@ func (r *DeviceProxyService) Disconnect(ctx context.Context, deviceID string, bo
 }
 
 // Returns the device's current proxy connection state, including whether a proxy
-// is connected and its protocol and name.
+// is connected and its protocol, name, saved proxy id and source.
 func (r *DeviceProxyService) Status(ctx context.Context, deviceID string, query DeviceProxyStatusParams, opts ...option.RequestOption) (res *DeviceProxyStatusResponse, err error) {
 	if !param.IsOmitted(query.XDeviceDisplayID) {
 		opts = append(opts, option.WithHeader("X-Device-Display-ID", fmt.Sprintf("%v", query.XDeviceDisplayID.Value)))
@@ -88,18 +89,27 @@ func (r *DeviceProxyService) Status(ctx context.Context, deviceID string, query 
 }
 
 type DeviceProxyStatusResponse struct {
-	Connected bool `json:"connected" api:"required"`
+	// Id of the attached proxy when it was attached by id (Mobilerun Connect or BYO);
+	// null for an inline socks5 proxy.
+	ID        string `json:"id" api:"required"`
+	Connected bool   `json:"connected" api:"required"`
 	// Active proxy name
 	Name string `json:"name" api:"required"`
 	// Active proxy protocol (socks5).
 	Protocol string `json:"protocol" api:"required"`
+	// How the attached proxy was supplied.
+	//
+	// Any of "connect", "byo", "socks5".
+	Source DeviceProxyStatusResponseSource `json:"source" api:"required"`
 	// A URL to the JSON Schema for this object.
 	Schema string `json:"$schema" format:"uri"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
+		ID          respjson.Field
 		Connected   respjson.Field
 		Name        respjson.Field
 		Protocol    respjson.Field
+		Source      respjson.Field
 		Schema      respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
@@ -112,6 +122,15 @@ func (r *DeviceProxyStatusResponse) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// How the attached proxy was supplied.
+type DeviceProxyStatusResponseSource string
+
+const (
+	DeviceProxyStatusResponseSourceConnect DeviceProxyStatusResponseSource = "connect"
+	DeviceProxyStatusResponseSourceByo     DeviceProxyStatusResponseSource = "byo"
+	DeviceProxyStatusResponseSourceSocks5  DeviceProxyStatusResponseSource = "socks5"
+)
+
 type DeviceProxyConnectParams struct {
 	Host param.Opt[string] `json:"host,omitzero" format:"hostname"`
 	// Proxy name
@@ -121,6 +140,8 @@ type DeviceProxyConnectParams struct {
 	SmartIP          param.Opt[bool]   `json:"smartIp,omitzero"`
 	User             param.Opt[string] `json:"user,omitzero"`
 	XDeviceDisplayID param.Opt[int64]  `header:"X-Device-Display-ID,omitzero" json:"-"`
+	// BYO proxy saved in your account — pass its id.
+	Byo DeviceProxyConnectParamsByo `json:"byo,omitzero"`
 	// Mobilerun Connect proxy — pass exactly one of id (use an existing proxy's
 	// credentials) or country (provision or reuse a rotating residential proxy for the
 	// device).
@@ -135,6 +156,24 @@ func (r DeviceProxyConnectParams) MarshalJSON() (data []byte, err error) {
 	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *DeviceProxyConnectParams) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BYO proxy saved in your account — pass its id.
+//
+// The property ID is required.
+type DeviceProxyConnectParamsByo struct {
+	// Id of a BYO proxy saved in your account (GET /proxies); its credentials are
+	// fetched server-side.
+	ID string `json:"id" api:"required" format:"uuid"`
+	paramObj
+}
+
+func (r DeviceProxyConnectParamsByo) MarshalJSON() (data []byte, err error) {
+	type shadow DeviceProxyConnectParamsByo
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *DeviceProxyConnectParamsByo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 

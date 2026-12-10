@@ -35,6 +35,8 @@ func NewWorkflowExecutionScreenshotService(opts ...option.RequestOption) (r Work
 // Redirects (302) to a freshly signed, time-limited image URL for a screenshot
 // captured during this execution. Owner-gated: 404 if the execution or the
 // screenshot does not belong to the caller.
+//
+// Deprecated: deprecated
 func (r *WorkflowExecutionScreenshotService) Get(ctx context.Context, screenshotID string, query WorkflowExecutionScreenshotGetParams, opts ...option.RequestOption) (err error) {
 	opts = slices.Concat(r.options, opts)
 	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
