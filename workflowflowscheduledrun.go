@@ -43,6 +43,8 @@ func NewWorkflowFlowScheduledRunService(opts ...option.RequestOption) (r Workflo
 // admission at fire time. A flow can have at most 100 scheduled runs. Supports an
 // optional Idempotency-Key; a replay returns the current scheduled run with the
 // original 201 status.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowScheduledRunService) New(ctx context.Context, flowID string, body WorkflowFlowScheduledRunNewParams, opts ...option.RequestOption) (res *WorkflowFlowScheduledRunNewResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if flowID == "" {
@@ -56,6 +58,8 @@ func (r *WorkflowFlowScheduledRunService) New(ctx context.Context, flowID string
 
 // Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
 // status=all to include terminal rows. Ordered by runAt ascending.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowScheduledRunService) List(ctx context.Context, flowID string, query WorkflowFlowScheduledRunListParams, opts ...option.RequestOption) (res *pagination.Page[ScheduledRun], err error) {
 	var raw *http.Response
 	opts = slices.Concat(r.options, opts)
@@ -79,11 +83,15 @@ func (r *WorkflowFlowScheduledRunService) List(ctx context.Context, flowID strin
 
 // Lists upcoming runs by default, including claimed runs awaiting dispatch. Set
 // status=all to include terminal rows. Ordered by runAt ascending.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowScheduledRunService) ListAutoPaging(ctx context.Context, flowID string, query WorkflowFlowScheduledRunListParams, opts ...option.RequestOption) *pagination.PageAutoPager[ScheduledRun] {
 	return pagination.NewPageAutoPager(r.List(ctx, flowID, query, opts...))
 }
 
 // Cancel a planned flow run
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowScheduledRunService) Cancel(ctx context.Context, scheduledRunID string, body WorkflowFlowScheduledRunCancelParams, opts ...option.RequestOption) (res *WorkflowFlowScheduledRunCancelResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if body.FlowID == "" {
@@ -183,7 +191,9 @@ func (r *WorkflowFlowScheduledRunCancelResponse) UnmarshalJSON(data []byte) erro
 
 type WorkflowFlowScheduledRunNewParams struct {
 	// RFC 3339 time with an offset; between one minute and 365 days from now.
-	RunAt   time.Time      `json:"runAt" api:"required" format:"date-time"`
+	RunAt time.Time `json:"runAt" api:"required" format:"date-time"`
+	// For schedule flows, payload fields override stored inputs for this run only.
+	// Other stored fields are kept.
 	Payload map[string]any `json:"payload,omitzero"`
 	paramObj
 }
