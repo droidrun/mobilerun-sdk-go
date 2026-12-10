@@ -111,8 +111,8 @@ func (r *DeviceScreenshotService) ListAll(ctx context.Context, query DeviceScree
 }
 
 // Captures a PNG and returns a confirmed File. Idempotency-Key is required. Size
-// and retention limits are enforced by the files service. Device or recording
-// deletion does not delete this File. A retry returns the same File. If an
+// and retention limits are enforced by the files service. Deleting a recording
+// also deletes its saved screenshots. A retry returns the same File. If an
 // unuploaded capture has changed, use a new key to save the new screen.
 func (r *DeviceScreenshotService) Save(ctx context.Context, deviceID string, params DeviceScreenshotSaveParams, opts ...option.RequestOption) (res *DeviceScreenshotSaveResponse, err error) {
 	if !param.IsOmitted(params.XDeviceDisplayID) {
@@ -150,19 +150,30 @@ func (r *DeviceScreenshotListResponse) UnmarshalJSON(data []byte) error {
 }
 
 type DeviceScreenshotListResponseItem struct {
-	ID          string    `json:"id" api:"required"`
-	CapturedAt  time.Time `json:"capturedAt" api:"required" format:"date-time"`
-	DeviceID    string    `json:"deviceId" api:"required"`
-	ExpiresAt   time.Time `json:"expiresAt" api:"required" format:"date-time"`
-	RecordingID string    `json:"recordingId" api:"required"`
-	SizeBytes   int64     `json:"sizeBytes" api:"required"`
-	FileID      string    `json:"fileId"`
+	ID         string    `json:"id" api:"required"`
+	CapturedAt time.Time `json:"capturedAt" api:"required" format:"date-time"`
+	DeviceID   string    `json:"deviceId" api:"required"`
+	// Deprecated: file.expiresAt.
+	//
+	// Deprecated: deprecated
+	ExpiresAt   time.Time                            `json:"expiresAt" api:"required" format:"date-time"`
+	File        DeviceScreenshotListResponseItemFile `json:"file" api:"required"`
+	RecordingID string                               `json:"recordingId" api:"required"`
+	// Deprecated: file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
+	// Deprecated: use file.id.
+	//
+	// Deprecated: deprecated
+	FileID string `json:"fileId"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
 		CapturedAt  respjson.Field
 		DeviceID    respjson.Field
 		ExpiresAt   respjson.Field
+		File        respjson.Field
 		RecordingID respjson.Field
 		SizeBytes   respjson.Field
 		FileID      respjson.Field
@@ -174,6 +185,77 @@ type DeviceScreenshotListResponseItem struct {
 // Returns the unmodified JSON received from the API
 func (r DeviceScreenshotListResponseItem) RawJSON() string { return r.JSON.raw }
 func (r *DeviceScreenshotListResponseItem) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceScreenshotListResponseItemFile struct {
+	ID         string                                         `json:"id" api:"required" format:"uuid"`
+	AttachedTo DeviceScreenshotListResponseItemFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                           `json:"billed" api:"required"`
+	CreatedAt  time.Time                                      `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                         `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceScreenshotListResponseItemFile) RawJSON() string { return r.JSON.raw }
+func (r *DeviceScreenshotListResponseItemFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceScreenshotListResponseItemFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceScreenshotListResponseItemFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *DeviceScreenshotListResponseItemFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -199,19 +281,30 @@ func (r *DeviceScreenshotListAllResponse) UnmarshalJSON(data []byte) error {
 }
 
 type DeviceScreenshotListAllResponseItem struct {
-	ID          string    `json:"id" api:"required"`
-	CapturedAt  time.Time `json:"capturedAt" api:"required" format:"date-time"`
-	DeviceID    string    `json:"deviceId" api:"required"`
-	ExpiresAt   time.Time `json:"expiresAt" api:"required" format:"date-time"`
-	RecordingID string    `json:"recordingId" api:"required"`
-	SizeBytes   int64     `json:"sizeBytes" api:"required"`
-	FileID      string    `json:"fileId"`
+	ID         string    `json:"id" api:"required"`
+	CapturedAt time.Time `json:"capturedAt" api:"required" format:"date-time"`
+	DeviceID   string    `json:"deviceId" api:"required"`
+	// Deprecated: file.expiresAt.
+	//
+	// Deprecated: deprecated
+	ExpiresAt   time.Time                               `json:"expiresAt" api:"required" format:"date-time"`
+	File        DeviceScreenshotListAllResponseItemFile `json:"file" api:"required"`
+	RecordingID string                                  `json:"recordingId" api:"required"`
+	// Deprecated: file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
+	// Deprecated: use file.id.
+	//
+	// Deprecated: deprecated
+	FileID string `json:"fileId"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
 		CapturedAt  respjson.Field
 		DeviceID    respjson.Field
 		ExpiresAt   respjson.Field
+		File        respjson.Field
 		RecordingID respjson.Field
 		SizeBytes   respjson.Field
 		FileID      respjson.Field
@@ -223,6 +316,77 @@ type DeviceScreenshotListAllResponseItem struct {
 // Returns the unmodified JSON received from the API
 func (r DeviceScreenshotListAllResponseItem) RawJSON() string { return r.JSON.raw }
 func (r *DeviceScreenshotListAllResponseItem) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceScreenshotListAllResponseItemFile struct {
+	ID         string                                            `json:"id" api:"required" format:"uuid"`
+	AttachedTo DeviceScreenshotListAllResponseItemFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                              `json:"billed" api:"required"`
+	CreatedAt  time.Time                                         `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                            `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceScreenshotListAllResponseItemFile) RawJSON() string { return r.JSON.raw }
+func (r *DeviceScreenshotListAllResponseItemFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceScreenshotListAllResponseItemFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceScreenshotListAllResponseItemFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *DeviceScreenshotListAllResponseItemFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -385,7 +549,8 @@ func (r DeviceScreenshotListAllParams) URLQuery() (v url.Values, err error) {
 }
 
 type DeviceScreenshotSaveParams struct {
-	// Passed to Files, which decides retention.
+	HideOverlay param.Opt[bool] `query:"hideOverlay,omitzero" json:"-"`
+	// Active recording retention overrides this value.
 	RetentionDays    param.Opt[int64] `json:"retentionDays,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`
 	paramObj
@@ -397,4 +562,13 @@ func (r DeviceScreenshotSaveParams) MarshalJSON() (data []byte, err error) {
 }
 func (r *DeviceScreenshotSaveParams) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+// URLQuery serializes [DeviceScreenshotSaveParams]'s query parameters as
+// `url.Values`.
+func (r DeviceScreenshotSaveParams) URLQuery() (v url.Values, err error) {
+	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
+		NestedFormat: apiquery.NestedQueryFormatBrackets,
+	})
 }
