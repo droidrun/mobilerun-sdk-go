@@ -64,7 +64,8 @@ func (r *ComputeSandboxService) Get(ctx context.Context, sandboxID string, opts 
 	return res, err
 }
 
-// List sandboxes
+// Lists active sandboxes by default. Use status=stopped to list retained history;
+// stopped sandboxes remain readable by ID.
 func (r *ComputeSandboxService) List(ctx context.Context, query ComputeSandboxListParams, opts ...option.RequestOption) (res *ComputeSandboxListResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "compute/sandboxes"

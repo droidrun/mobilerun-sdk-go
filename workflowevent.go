@@ -121,9 +121,6 @@ type WorkflowEventDryRunResponseDataMatchedFlowAction struct {
 	RecordingEnabled bool   `json:"recordingEnabled" api:"required"`
 	// Deprecated: use uses.
 	//
-	// Any of "tasks_api", "devices_api", "agents_api", "webhooks", "integrations_api",
-	// "triggers_api", "sandbox_api".
-	//
 	// Deprecated: deprecated
 	Service string `json:"service" api:"required"`
 	// Authored step name; null when this step has no name. Includes hidden executable
@@ -157,11 +154,17 @@ func (r *WorkflowEventDryRunResponseDataMatchedFlowAction) UnmarshalJSON(data []
 }
 
 type WorkflowEventDryRunResponseDataMatchedFlowFlow struct {
-	ID                  string    `json:"id" api:"required" format:"uuid"`
-	AgentID             string    `json:"agentId" api:"required" format:"uuid"`
-	ArchivedAt          time.Time `json:"archivedAt" api:"required" format:"date-time"`
-	BlockedAt           time.Time `json:"blockedAt" api:"required" format:"date-time"`
-	ConsecutiveFailures int64     `json:"consecutiveFailures" api:"required"`
+	ID         string    `json:"id" api:"required" format:"uuid"`
+	AgentID    string    `json:"agentId" api:"required" format:"uuid"`
+	ArchivedAt time.Time `json:"archivedAt" api:"required" format:"date-time"`
+	BlockedAt  time.Time `json:"blockedAt" api:"required" format:"date-time"`
+	// Why the routine is blocked: phones (every phone is unavailable; it unblocks when
+	// one returns), failures (repeated script failures) or config (invalid
+	// configuration). Null when not blocked, and for blocks that predate this field.
+	//
+	// Any of "phones", "failures", "config".
+	BlockSource         string `json:"blockSource" api:"required"`
+	ConsecutiveFailures int64  `json:"consecutiveFailures" api:"required"`
 	// Any of "flow", "device".
 	CooldownScope   string                                                 `json:"cooldownScope" api:"required"`
 	CooldownSeconds int64                                                  `json:"cooldownSeconds" api:"required"`
@@ -169,7 +172,12 @@ type WorkflowEventDryRunResponseDataMatchedFlowFlow struct {
 	CreatedBy       string                                                 `json:"createdBy" api:"required" format:"uuid"`
 	Delivery        WorkflowEventDryRunResponseDataMatchedFlowFlowDelivery `json:"delivery" api:"required"`
 	Description     string                                                 `json:"description" api:"required"`
-	DeviceIDs       []string                                               `json:"deviceIds" api:"required" format:"uuid"`
+	// The phones of this routine that cannot run it right now, one entry each; empty
+	// when every phone is fine. Runs skip these phones and the routine blocks only
+	// when none of its phones is left. A phone returns by itself once it is fine
+	// again. Empty while health monitoring is off.
+	DeviceHealth []WorkflowEventDryRunResponseDataMatchedFlowFlowDeviceHealth `json:"deviceHealth" api:"required"`
+	DeviceIDs    []string                                                     `json:"deviceIds" api:"required" format:"uuid"`
 	// Compatibility projection of lifecycleStatus; true only when lifecycleStatus is
 	// enabled.
 	Enabled                 bool      `json:"enabled" api:"required"`
@@ -210,11 +218,8 @@ type WorkflowEventDryRunResponseDataMatchedFlowFlow struct {
 	SelfHealingMaxAttempts int64  `json:"selfHealingMaxAttempts" api:"required"`
 	// Any of "healthy", "failing", "blocked".
 	Status string `json:"status" api:"required"`
-	// Template-resolver semantics this flow runs under. 1 = legacy
-	// (missing/forbidden/null all resolve to ”). 2 = typed (missing/forbidden throw,
-	// a whole-token null stays JSON null). 3 = typed, key-based (steps are addressed
-	// as {{steps.<key>...}} instead of by name; trigger.payload is not available).
-	// Existing flows stay 1; new flows default to the current version.
+	// Always 3: steps are addressed as {{steps.KEY...}}; trigger.payload is not
+	// available.
 	TemplateResolutionVersion int64     `json:"templateResolutionVersion" api:"required"`
 	TriggerID                 string    `json:"triggerId" api:"required" format:"uuid"`
 	UpdatedAt                 time.Time `json:"updatedAt" api:"required" format:"date-time"`
@@ -228,6 +233,7 @@ type WorkflowEventDryRunResponseDataMatchedFlowFlow struct {
 		AgentID                   respjson.Field
 		ArchivedAt                respjson.Field
 		BlockedAt                 respjson.Field
+		BlockSource               respjson.Field
 		ConsecutiveFailures       respjson.Field
 		CooldownScope             respjson.Field
 		CooldownSeconds           respjson.Field
@@ -235,6 +241,7 @@ type WorkflowEventDryRunResponseDataMatchedFlowFlow struct {
 		CreatedBy                 respjson.Field
 		Delivery                  respjson.Field
 		Description               respjson.Field
+		DeviceHealth              respjson.Field
 		DeviceIDs                 respjson.Field
 		Enabled                   respjson.Field
 		HealthMonitoringEnabled   respjson.Field
@@ -320,6 +327,36 @@ func (r WorkflowEventDryRunResponseDataMatchedFlowFlowDeliveryRecording) RawJSON
 	return r.JSON.raw
 }
 func (r *WorkflowEventDryRunResponseDataMatchedFlowFlowDeliveryRecording) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type WorkflowEventDryRunResponseDataMatchedFlowFlowDeviceHealth struct {
+	DeviceID string `json:"deviceId" api:"required" format:"uuid"`
+	// device_not_found: the phone no longer exists; permission_denied: it no longer
+	// belongs to the owner; device_terminated: it was terminated.
+	//
+	// Any of "device_not_found", "permission_denied", "device_terminated".
+	Reason string `json:"reason" api:"required"`
+	// Start of the current unavailable episode; repeated failures keep it.
+	Since time.Time `json:"since" api:"required" format:"date-time"`
+	// Any of "unavailable".
+	Status string `json:"status" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeviceID    respjson.Field
+		Reason      respjson.Field
+		Since       respjson.Field
+		Status      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r WorkflowEventDryRunResponseDataMatchedFlowFlowDeviceHealth) RawJSON() string {
+	return r.JSON.raw
+}
+func (r *WorkflowEventDryRunResponseDataMatchedFlowFlowDeviceHealth) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
