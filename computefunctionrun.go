@@ -114,7 +114,8 @@ func (r *ComputeFunctionRunListResponseData) UnmarshalJSON(data []byte) error {
 }
 
 type ComputeFunctionRunNewParams struct {
-	Input map[string]any `json:"input,omitzero" api:"required"`
+	Input    map[string]any    `json:"input,omitzero" api:"required"`
+	DeviceID param.Opt[string] `json:"deviceId,omitzero" format:"uuid"`
 	// Omitted: 300 s.
 	TimeoutS param.Opt[int64] `json:"timeoutS,omitzero"`
 	// Seconds the reply waits for the run to end; 202 when it is still running.
@@ -160,7 +161,10 @@ const (
 type ComputeFunctionRunListParams struct {
 	Page     param.Opt[int64] `query:"page,omitzero" json:"-"`
 	PageSize param.Opt[int64] `query:"pageSize,omitzero" json:"-"`
-	// Any of "running", "done", "failed".
+	// Cancellation is terminal only once confirmed; a cancellation request alone
+	// remains running.
+	//
+	// Any of "running", "done", "failed", "cancelled".
 	Status ComputeFunctionRunListParamsStatus `query:"status,omitzero" json:"-"`
 	paramObj
 }
@@ -174,10 +178,13 @@ func (r ComputeFunctionRunListParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
+// Cancellation is terminal only once confirmed; a cancellation request alone
+// remains running.
 type ComputeFunctionRunListParamsStatus string
 
 const (
-	ComputeFunctionRunListParamsStatusRunning ComputeFunctionRunListParamsStatus = "running"
-	ComputeFunctionRunListParamsStatusDone    ComputeFunctionRunListParamsStatus = "done"
-	ComputeFunctionRunListParamsStatusFailed  ComputeFunctionRunListParamsStatus = "failed"
+	ComputeFunctionRunListParamsStatusRunning   ComputeFunctionRunListParamsStatus = "running"
+	ComputeFunctionRunListParamsStatusDone      ComputeFunctionRunListParamsStatus = "done"
+	ComputeFunctionRunListParamsStatusFailed    ComputeFunctionRunListParamsStatus = "failed"
+	ComputeFunctionRunListParamsStatusCancelled ComputeFunctionRunListParamsStatus = "cancelled"
 )

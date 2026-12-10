@@ -69,10 +69,12 @@ type FunctionValidation struct {
 	FinishedAt  time.Time                   `json:"finishedAt" format:"date-time"`
 	InputSchema map[string]any              `json:"inputSchema"`
 	// Any of "value", "dataset", "none".
-	OutputKind     FunctionValidationOutputKind `json:"outputKind"`
-	OutputSchema   map[string]any               `json:"outputSchema"`
-	RuntimeVersion string                       `json:"runtimeVersion"`
-	Valid          bool                         `json:"valid"`
+	OutputKind   FunctionValidationOutputKind `json:"outputKind"`
+	OutputSchema map[string]any               `json:"outputSchema"`
+	// What the function declares it needs; null for an older runtime.
+	Requires       FunctionValidationRequires `json:"requires" api:"nullable"`
+	RuntimeVersion string                     `json:"runtimeVersion"`
+	Valid          bool                       `json:"valid"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID             respjson.Field
@@ -85,6 +87,7 @@ type FunctionValidation struct {
 		InputSchema    respjson.Field
 		OutputKind     respjson.Field
 		OutputSchema   respjson.Field
+		Requires       respjson.Field
 		RuntimeVersion respjson.Field
 		Valid          respjson.Field
 		ExtraFields    map[string]respjson.Field
@@ -194,6 +197,43 @@ const (
 	FunctionValidationOutputKindNone    FunctionValidationOutputKind = "none"
 )
 
+// What the function declares it needs; null for an older runtime.
+type FunctionValidationRequires struct {
+	// Package names of the vault credentials the function reads, sorted and unique.
+	Credentials []string `json:"credentials" api:"required"`
+	// The function needs a device; a run without one is refused.
+	Device bool `json:"device" api:"required"`
+	// The function uses a mailbox.
+	Mailbox bool `json:"mailbox" api:"required"`
+	// The function uses a proxy.
+	Proxy bool `json:"proxy" api:"required"`
+	// The function starts tasks.
+	Tasks bool `json:"tasks" api:"required"`
+	// The function calls the platform AI; usage is billed to the run organization.
+	AI bool `json:"ai"`
+	// Label of the mailbox the function binds with binding(label=...); absent when it
+	// takes the owner's only mailbox or uses none.
+	MailboxLabel string `json:"mailboxLabel"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Credentials  respjson.Field
+		Device       respjson.Field
+		Mailbox      respjson.Field
+		Proxy        respjson.Field
+		Tasks        respjson.Field
+		AI           respjson.Field
+		MailboxLabel respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionValidationRequires) RawJSON() string { return r.JSON.raw }
+func (r *FunctionValidationRequires) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type ComputeFunctionValidationNewResponse struct {
 	Data FunctionValidation `json:"data" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -230,8 +270,11 @@ type ComputeFunctionValidationNewParams struct {
 	Source string `json:"source" api:"required"`
 	// Wait up to 25 seconds for validation to finish. Excess waiters return
 	// immediately.
-	WaitS    param.Opt[int64]      `query:"waitS,omitzero" json:"-"`
-	Manifest FunctionManifestParam `json:"manifest,omitzero"`
+	WaitS param.Opt[int64] `query:"waitS,omitzero" json:"-"`
+	// Runtime to pin the new version to; see GET /compute/functions/runtimes. Omit it
+	// to use the default runtime.
+	RuntimeVersion param.Opt[string]     `json:"runtimeVersion,omitzero"`
+	Manifest       FunctionManifestParam `json:"manifest,omitzero"`
 	paramObj
 }
 
