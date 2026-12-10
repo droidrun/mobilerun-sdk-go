@@ -39,8 +39,10 @@ func NewDeviceTaskService(opts ...option.RequestOption) (r DeviceTaskService) {
 	return
 }
 
-// Returns a paginated list of tasks that have run on the device, along with
-// pagination metadata.
+// Deprecated: list a device's tasks with GET /v1/tasks?deviceId={deviceId} (tasks
+// API). This route will be removed in a later release.
+//
+// Deprecated: deprecated
 func (r *DeviceTaskService) List(ctx context.Context, deviceID string, query DeviceTaskListParams, opts ...option.RequestOption) (res *pagination.Page[DeviceTaskListResponse], err error) {
 	var raw *http.Response
 	opts = slices.Concat(r.options, opts)
@@ -62,8 +64,10 @@ func (r *DeviceTaskService) List(ctx context.Context, deviceID string, query Dev
 	return res, nil
 }
 
-// Returns a paginated list of tasks that have run on the device, along with
-// pagination metadata.
+// Deprecated: list a device's tasks with GET /v1/tasks?deviceId={deviceId} (tasks
+// API). This route will be removed in a later release.
+//
+// Deprecated: deprecated
 func (r *DeviceTaskService) ListAutoPaging(ctx context.Context, deviceID string, query DeviceTaskListParams, opts ...option.RequestOption) *pagination.PageAutoPager[DeviceTaskListResponse] {
 	return pagination.NewPageAutoPager(r.List(ctx, deviceID, query, opts...))
 }

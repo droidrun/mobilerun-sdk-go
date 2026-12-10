@@ -46,6 +46,7 @@ func TestComputeFunctionVersionNewWithOptionalParams(t *testing.T) {
 				Hosts:  []string{"string"},
 				Scopes: []string{"_lk___klzn__.____uu"},
 			},
+			RuntimeVersion: mobilerun.String("runtimeVersion"),
 		},
 	)
 	if err != nil {
@@ -72,7 +73,9 @@ func TestComputeFunctionVersionGet(t *testing.T) {
 	)
 	_, err := client.Compute.Functions.Versions.Get(
 		context.TODO(),
-		1,
+		mobilerun.ComputeFunctionVersionGetParamsVersionUnion{
+			OfComputeFunctionVersionGetsVersionString: mobilerun.String("latest"),
+		},
 		mobilerun.ComputeFunctionVersionGetParams{
 			FunctionID: "550e8400-e29b-41d4-a716-446655440000",
 		},
