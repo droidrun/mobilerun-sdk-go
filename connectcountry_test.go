@@ -27,6 +27,7 @@ func TestConnectCountryListWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Connect.Countries.List(context.TODO(), mobilerun.ConnectCountryListParams{
+		Feature:  mobilerun.String("feature"),
 		Page:     mobilerun.Int(1),
 		PageSize: mobilerun.Int(1),
 		Type:     mobilerun.ConnectCountryListParamsTypeDedicatedResidential,
