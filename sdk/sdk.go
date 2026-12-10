@@ -7048,6 +7048,29 @@ func (o *RoutineRun) Refresh(ctx context.Context, params mobilerun.RoutineRunGet
 // Status reads status. It reads the last response without making a request.
 func (o *RoutineRun) Status() string { return resultString(o.state.field("status")) }
 
+// Wait for the declared success condition; failure raises with the last response.
+//
+// Wait polls every 1000 ms for up to 600000 ms (WithPollInterval,
+// WithWaitTimeout); failure states return a WaitFailureError and the deadline a
+// WaitTimeoutError.
+func (o *RoutineRun) Wait(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineRunGetResponse, error) {
+	controls, opts, err := splitOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	poll := func(ctx context.Context, pollOpts []option.RequestOption) (*mobilerun.RoutineRunGetResponse, bool, error) {
+		requestOpts := append(append([]option.RequestOption{}, opts...), pollOpts...)
+		res, err := o.c.api.Routines.Runs.Get(ctx, o.id, mobilerun.RoutineRunGetParams{}, requestOpts...)
+		if err != nil {
+			return nil, false, err
+		}
+		o.state.setInfo(res, "data")
+		done, err := enumState(res, "data.status", []string{"success"}, []string{"failed", "cancelled", "skipped", "invalid"}, []string{"pending", "running"}, true)
+		return res, done, err
+	}
+	return waitFor(ctx, durationOr(controls.waitTimeout, 600000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
+}
+
 // Redirects (302) to a freshly signed, time-limited image URL for a screenshot
 // captured during this execution. Owner-gated: 404 if the execution or the
 // screenshot does not belong to the caller.
