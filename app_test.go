@@ -134,6 +134,7 @@ func TestAppNewSignedUploadURLWithOptionalParams(t *testing.T) {
 			ContentType: "application/vnd.android.package-archive",
 			FileName:    "J!Q0Ok0bzJb7.apk/i",
 			Sha256:      mobilerun.String("210b9798eb53baa4e69d31c1071cf03d212b8ad0ca30cf321e0ea82e120aac26/i"),
+			SizeBytes:   mobilerun.Int(0),
 		}},
 		VersionCode:   0,
 		VersionName:   "x",
