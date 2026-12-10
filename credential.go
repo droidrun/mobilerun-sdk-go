@@ -69,12 +69,16 @@ func (r *CredentialService) ListAutoPaging(ctx context.Context, query Credential
 }
 
 type Credential struct {
+	ID             string            `json:"id" api:"required" format:"uuid"`
 	CreatedBy      string            `json:"createdBy" api:"required"`
 	CredentialName string            `json:"credentialName" api:"required"`
 	Fields         []CredentialField `json:"fields" api:"required"`
 	OwnerID        string            `json:"ownerId" api:"required"`
 	PackageName    string            `json:"packageName" api:"required"`
-	SecretPath     string            `json:"secretPath" api:"required"`
+	// Opaque legacy pair reference; not a physical storage address.
+	//
+	// Deprecated: deprecated
+	SecretPath string `json:"secretPath" api:"required"`
 	// Deprecated: use createdBy (same value — the creating actor). Null for
 	// credentials created before rollout.
 	//
@@ -86,6 +90,7 @@ type Credential struct {
 	Source CredentialSource `json:"source"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
+		ID             respjson.Field
 		CreatedBy      respjson.Field
 		CredentialName respjson.Field
 		Fields         respjson.Field
