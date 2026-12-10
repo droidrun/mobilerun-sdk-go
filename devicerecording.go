@@ -341,17 +341,27 @@ func (r *DeviceRecordingListAllResponseItemDisplay) UnmarshalJSON(data []byte) e
 }
 
 type DeviceRecordingScreenshotsResponse struct {
-	ID         string    `json:"id" api:"required"`
-	CapturedAt time.Time `json:"capturedAt" api:"required" format:"date-time"`
-	SizeBytes  int64     `json:"sizeBytes" api:"required"`
-	// Presigned download URL, valid for 15 minutes.
+	ID         string                                 `json:"id" api:"required"`
+	CapturedAt time.Time                              `json:"capturedAt" api:"required" format:"date-time"`
+	File       DeviceRecordingScreenshotsResponseFile `json:"file" api:"required"`
+	// Deprecated: file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
+	// Deprecated: presigned URL, valid for 15 minutes.
 	URL string `json:"url" api:"required"`
+	// Deprecated: use file.id.
+	//
+	// Deprecated: deprecated
+	FileID string `json:"fileId"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
 		CapturedAt  respjson.Field
+		File        respjson.Field
 		SizeBytes   respjson.Field
 		URL         respjson.Field
+		FileID      respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
 	} `json:"-"`
@@ -360,6 +370,77 @@ type DeviceRecordingScreenshotsResponse struct {
 // Returns the unmodified JSON received from the API
 func (r DeviceRecordingScreenshotsResponse) RawJSON() string { return r.JSON.raw }
 func (r *DeviceRecordingScreenshotsResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceRecordingScreenshotsResponseFile struct {
+	ID         string                                           `json:"id" api:"required" format:"uuid"`
+	AttachedTo DeviceRecordingScreenshotsResponseFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                                             `json:"billed" api:"required"`
+	CreatedAt  time.Time                                        `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                                           `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceRecordingScreenshotsResponseFile) RawJSON() string { return r.JSON.raw }
+func (r *DeviceRecordingScreenshotsResponseFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceRecordingScreenshotsResponseFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceRecordingScreenshotsResponseFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *DeviceRecordingScreenshotsResponseFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
