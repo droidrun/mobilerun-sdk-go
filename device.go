@@ -253,6 +253,15 @@ func (r *DeviceService) SetName(ctx context.Context, deviceID string, body Devic
 	return res, err
 }
 
+// Returns state intervals and availability for the current owner within a window
+// of up to 90 days.
+func (r *DeviceService) StateHistory(ctx context.Context, query DeviceStateHistoryParams, opts ...option.RequestOption) (res *DeviceStateHistoryResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	path := "devices/state-history"
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, query, &res, opts...)
+	return res, err
+}
+
 // Parks the device: its data, apps and identity are kept, but nothing runs and
 // nothing is billed until it is resumed. Hosted subscription devices refuse a new
 // park with 400 DEVICE_TOOL_UNSUPPORTED. Stop remains available for cleanup when
@@ -399,8 +408,8 @@ type Device struct {
 	// "SUBSCRIPTION_REQUIRED", "PAYMENT_REQUIRED", "DEVICE_OPERATION_FAILED",
 	// "DEVICE_LEFT", "IDLE_TIMEOUT".
 	StopReason DeviceStopReason `json:"stopReason"`
-	// When devices-api recorded the stop reason (RFC 3339). Present only while state
-	// is stopped and a reason is recorded.
+	// When the stop reason was recorded (RFC 3339). Present only while state is
+	// stopped and a reason is recorded.
 	StopReasonAt time.Time `json:"stopReasonAt" format:"date-time"`
 	// Deprecated: mint a short-lived stream token with client.streamTokens.create
 	// (POST /v1/identity/stream-keys) instead.
@@ -617,6 +626,7 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 	SetGeo            bool     `json:"setGeo" api:"required"`
 	SetTime           bool     `json:"setTime" api:"required"`
 	Shell             bool     `json:"shell" api:"required"`
+	SMSSend           bool     `json:"smsSend" api:"required"`
 	Stop              bool     `json:"stop" api:"required"`
 	Stream            bool     `json:"stream" api:"required"`
 	Telephony         bool     `json:"telephony" api:"required"`
@@ -652,6 +662,7 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 		SetGeo                  respjson.Field
 		SetTime                 respjson.Field
 		Shell                   respjson.Field
+		SMSSend                 respjson.Field
 		Stop                    respjson.Field
 		Stream                  respjson.Field
 		Telephony               respjson.Field
@@ -666,6 +677,92 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 // Returns the unmodified JSON received from the API
 func (r DeviceGetCapabilitiesResponseCapabilities) RawJSON() string { return r.JSON.raw }
 func (r *DeviceGetCapabilitiesResponseCapabilities) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceStateHistoryResponse struct {
+	Devices []DeviceStateHistoryResponseDevice `json:"devices" api:"required"`
+	From    time.Time                          `json:"from" api:"required" format:"date-time"`
+	To      time.Time                          `json:"to" api:"required" format:"date-time"`
+	// True when device or state-row limits omit results.
+	Truncated bool `json:"truncated" api:"required"`
+	// A URL to the JSON Schema for this object.
+	Schema string `json:"$schema" format:"uri"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Devices     respjson.Field
+		From        respjson.Field
+		To          respjson.Field
+		Truncated   respjson.Field
+		Schema      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceStateHistoryResponse) RawJSON() string { return r.JSON.raw }
+func (r *DeviceStateHistoryResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceStateHistoryResponseDevice struct {
+	Availability DeviceStateHistoryResponseDeviceAvailability `json:"availability" api:"required"`
+	DeviceID     string                                       `json:"deviceId" api:"required"`
+	Intervals    []DeviceStateHistoryResponseDeviceInterval   `json:"intervals" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Availability respjson.Field
+		DeviceID     respjson.Field
+		Intervals    respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceStateHistoryResponseDevice) RawJSON() string { return r.JSON.raw }
+func (r *DeviceStateHistoryResponseDevice) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceStateHistoryResponseDeviceAvailability struct {
+	AvailableSeconds float64 `json:"availableSeconds" api:"required"`
+	EligibleSeconds  float64 `json:"eligibleSeconds" api:"required"`
+	Ratio            float64 `json:"ratio" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		AvailableSeconds respjson.Field
+		EligibleSeconds  respjson.Field
+		Ratio            respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceStateHistoryResponseDeviceAvailability) RawJSON() string { return r.JSON.raw }
+func (r *DeviceStateHistoryResponseDeviceAvailability) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceStateHistoryResponseDeviceInterval struct {
+	From  time.Time `json:"from" api:"required" format:"date-time"`
+	State string    `json:"state" api:"required"`
+	To    time.Time `json:"to" api:"required" format:"date-time"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		From        respjson.Field
+		State       respjson.Field
+		To          respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r DeviceStateHistoryResponseDeviceInterval) RawJSON() string { return r.JSON.raw }
+func (r *DeviceStateHistoryResponseDeviceInterval) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -902,6 +999,23 @@ func (r DeviceSetNameParams) MarshalJSON() (data []byte, err error) {
 }
 func (r *DeviceSetNameParams) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type DeviceStateHistoryParams struct {
+	// Inclusive history window start.
+	From time.Time `query:"from" api:"required" format:"date-time" json:"-"`
+	// Exclusive history window end.
+	To time.Time `query:"to" api:"required" format:"date-time" json:"-"`
+	paramObj
+}
+
+// URLQuery serializes [DeviceStateHistoryParams]'s query parameters as
+// `url.Values`.
+func (r DeviceStateHistoryParams) URLQuery() (v url.Values, err error) {
+	return apiquery.MarshalWithSettings(r, apiquery.QuerySettings{
+		ArrayFormat:  apiquery.ArrayQueryFormatComma,
+		NestedFormat: apiquery.NestedQueryFormatBrackets,
+	})
 }
 
 type DeviceSummaryParams struct {

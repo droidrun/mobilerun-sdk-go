@@ -176,6 +176,7 @@ func TestDeviceScreenshotSaveWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"deviceId",
 		mobilerun.DeviceScreenshotSaveParams{
+			HideOverlay:      mobilerun.Bool(true),
 			RetentionDays:    mobilerun.Int(0),
 			XDeviceDisplayID: mobilerun.Int(0),
 		},

@@ -280,8 +280,7 @@ type DeviceAppListInstallsResponseInstall struct {
 	// android or ios
 	Platform  string    `json:"platform" api:"required"`
 	StartedAt time.Time `json:"startedAt" api:"required" format:"date-time"`
-	// On some iOS devices, succeeded means the device accepted the install command;
-	// the install may still be running on the device.
+	// State of the install attempt.
 	//
 	// Any of "running", "succeeded", "failed".
 	Status    string    `json:"status" api:"required"`
