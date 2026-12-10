@@ -1,5 +1,20 @@
 # Changelog
 
+## [6.5.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.4.0...v6.5.0) (2026-12-10)
+
+
+### Features
+
+* **docs:** enable go code samples ([6e03f1a](https://github.com/droidrun/mobilerun-sdk-go/commit/6e03f1a13226c169bcf36a94a07eb30041540fc2))
+* **sdk:** routines and files objects ([0c67ff2](https://github.com/droidrun/mobilerun-sdk-go/commit/0c67ff231bb0b5993960f455294ba92fba4005fe))
+
+
+### Chores
+
+* release 6.5.0 ([c9761a5](https://github.com/droidrun/mobilerun-sdk-go/commit/c9761a5364ed6711945f0f2d11bff39c7dace3ea))
+* **sdk:** regenerate from 4bfaf48 ([e3ccb9d](https://github.com/droidrun/mobilerun-sdk-go/commit/e3ccb9d5c957b548b2164f799465b134be181dba))
+* **sdk:** regenerate from 557a1e1 ([ea16013](https://github.com/droidrun/mobilerun-sdk-go/commit/ea1601322644529df7ec38fde8ba0b68812af677))
+
 ## [6.4.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.3.0...v6.4.0) (2026-11-25)
 
 

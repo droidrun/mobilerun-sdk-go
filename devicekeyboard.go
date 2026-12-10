@@ -107,11 +107,15 @@ func (r *DeviceKeyboardKeyParams) UnmarshalJSON(data []byte) error {
 type DeviceKeyboardWriteParams struct {
 	Text  string          `json:"text" api:"required"`
 	Clear param.Opt[bool] `json:"clear,omitzero"`
-	// Per-character mistake rate for humanized typing. -1 uses server default.
+	// Per-character mistake-and-correct rate for humanized typing, as a fraction from
+	// 0 to 0.5. -1 uses the server default (0.02).
 	ErrorRate param.Opt[float64] `json:"errorRate,omitzero"`
 	// Request human-like input where supported by the device. Defaults to false.
+	// Humanized typing applies to Android cloud devices for text up to 20 characters;
+	// longer text, emoji and text typed while the keyboard is hidden are entered
+	// directly.
 	Humanize param.Opt[bool] `json:"humanize,omitzero"`
-	// Words per minute for humanized typing. 0 uses the device default.
+	// Words per minute for humanized typing, 30–300. 0 uses the device default.
 	Wpm              param.Opt[int64] `json:"wpm,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`
 	// Completion guarantee. accepted returns after the input provider accepts the
