@@ -51,7 +51,7 @@ func (r *ComputeFunctionVersionService) New(ctx context.Context, functionID stri
 }
 
 // Get an exact version
-func (r *ComputeFunctionVersionService) Get(ctx context.Context, version int64, query ComputeFunctionVersionGetParams, opts ...option.RequestOption) (res *ComputeFunctionVersionGetResponse, err error) {
+func (r *ComputeFunctionVersionService) Get(ctx context.Context, version ComputeFunctionVersionGetParamsVersionUnion, query ComputeFunctionVersionGetParams, opts ...option.RequestOption) (res *ComputeFunctionVersionGetResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if query.FunctionID == "" {
 		err = errors.New("missing required functionId parameter")
@@ -136,8 +136,8 @@ func (r *ComputeFunctionVersionListResponse) UnmarshalJSON(data []byte) error {
 }
 
 type ComputeFunctionVersionListResponseData struct {
-	Items      []*FunctionVersion `json:"items" api:"required"`
-	Pagination shared.Pagination  `json:"pagination" api:"required"`
+	Items      []FunctionVersion `json:"items" api:"required"`
+	Pagination shared.Pagination `json:"pagination" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Items       respjson.Field
@@ -154,9 +154,12 @@ func (r *ComputeFunctionVersionListResponseData) UnmarshalJSON(data []byte) erro
 }
 
 type ComputeFunctionVersionNewParams struct {
-	Source   string                                     `json:"source" api:"required"`
-	APIKey   ComputeFunctionVersionNewParamsAPIKeyUnion `json:"apiKey,omitzero"`
-	Manifest FunctionManifestParam                      `json:"manifest,omitzero"`
+	Source string `json:"source" api:"required"`
+	// Runtime to pin the new version to; see GET /compute/functions/runtimes. Omit it
+	// to use the default runtime.
+	RuntimeVersion param.Opt[string]                          `json:"runtimeVersion,omitzero"`
+	APIKey         ComputeFunctionVersionNewParamsAPIKeyUnion `json:"apiKey,omitzero"`
+	Manifest       FunctionManifestParam                      `json:"manifest,omitzero"`
 	paramObj
 }
 
@@ -223,6 +226,23 @@ type ComputeFunctionVersionGetParams struct {
 	FunctionID string `path:"functionId" api:"required" format:"uuid" json:"-"`
 	paramObj
 }
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type ComputeFunctionVersionGetParamsVersionUnion struct {
+	// Check if union is this variant with
+	// !param.IsOmitted(union.OfComputeFunctionVersionGetsVersionString)
+	OfComputeFunctionVersionGetsVersionString param.Opt[string] `path:",omitzero,inline"`
+	OfInt                                     param.Opt[int64]  `path:",omitzero,inline"`
+	paramUnion
+}
+
+type ComputeFunctionVersionGetParamsVersionString string
+
+const (
+	ComputeFunctionVersionGetParamsVersionStringLatest ComputeFunctionVersionGetParamsVersionString = "latest"
+)
 
 type ComputeFunctionVersionListParams struct {
 	Page     param.Opt[int64] `query:"page,omitzero" json:"-"`

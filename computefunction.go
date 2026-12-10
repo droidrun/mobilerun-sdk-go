@@ -99,6 +99,14 @@ func (r *ComputeFunctionService) Delete(ctx context.Context, functionID string, 
 	return err
 }
 
+// List the runtimes a function version can run on
+func (r *ComputeFunctionService) Runtimes(ctx context.Context, opts ...option.RequestOption) (res *ComputeFunctionRuntimesResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	path := "compute/functions/runtimes"
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, nil, &res, opts...)
+	return res, err
+}
+
 // Read verified function source
 func (r *ComputeFunctionService) Source(ctx context.Context, functionID string, query ComputeFunctionSourceParams, opts ...option.RequestOption) (res *ComputeFunctionSourceResponse, err error) {
 	opts = slices.Concat(r.options, opts)
@@ -211,30 +219,50 @@ func (r *FunctionSource) UnmarshalJSON(data []byte) error {
 }
 
 type FunctionVersion struct {
-	APIKey         FunctionVersionAPIKeyUnion  `json:"apiKey" api:"required"`
-	CreatedAt      time.Time                   `json:"createdAt" api:"required" format:"date-time"`
-	FunctionID     string                      `json:"functionId" api:"required" format:"uuid"`
-	InputSchema    map[string]any              `json:"inputSchema" api:"required"`
-	InspectError   FunctionVersionInspectError `json:"inspectError" api:"required"`
-	Manifest       FunctionManifest            `json:"manifest" api:"required"`
-	OutputKind     string                      `json:"outputKind" api:"required"`
-	OutputSchema   map[string]any              `json:"outputSchema" api:"required"`
-	RuntimeVersion string                      `json:"runtimeVersion" api:"required"`
-	Sha256         string                      `json:"sha256" api:"required"`
-	SizeBytes      int64                       `json:"sizeBytes" api:"required"`
+	APIKey FunctionVersionAPIKeyUnion `json:"apiKey" api:"required"`
+	// SHA-256 of the RFC 8785 contract (apiKey, datasetKey, inputSchema, manifest,
+	// outputKind, outputSchema, requires); null until the version is ready.
+	ContractSha256 string    `json:"contractSha256" api:"required"`
+	CreatedAt      time.Time `json:"createdAt" api:"required" format:"date-time"`
+	// The stored source of this version, as files-api describes it; null when there is
+	// none.
+	File         FunctionVersionFile         `json:"file" api:"required"`
+	FunctionID   string                      `json:"functionId" api:"required" format:"uuid"`
+	InputSchema  map[string]any              `json:"inputSchema" api:"required"`
+	InspectError FunctionVersionInspectError `json:"inspectError" api:"required"`
+	Manifest     FunctionManifest            `json:"manifest" api:"required"`
+	// SHA-256 of the manifest in A1 v2 canonical bytes (code-point key order, ASCII).
+	ManifestSha256 string         `json:"manifestSha256" api:"required"`
+	OutputKind     string         `json:"outputKind" api:"required"`
+	OutputSchema   map[string]any `json:"outputSchema" api:"required"`
+	// What the function declares it needs; null for a version inspected by an older
+	// runtime.
+	Requires FunctionVersionRequires `json:"requires" api:"required"`
+	// The runtime this version is pinned to; null for a version created before
+	// pinning.
+	RuntimeVersion string `json:"runtimeVersion" api:"required"`
+	Sha256         string `json:"sha256" api:"required"`
+	// Deprecated: use file.sizeBytes.
+	//
+	// Deprecated: deprecated
+	SizeBytes int64 `json:"sizeBytes" api:"required"`
 	// Any of "pending_inspection", "ready", "rejected".
 	Status  FunctionVersionStatus `json:"status" api:"required"`
 	Version int64                 `json:"version" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		APIKey         respjson.Field
+		ContractSha256 respjson.Field
 		CreatedAt      respjson.Field
+		File           respjson.Field
 		FunctionID     respjson.Field
 		InputSchema    respjson.Field
 		InspectError   respjson.Field
 		Manifest       respjson.Field
+		ManifestSha256 respjson.Field
 		OutputKind     respjson.Field
 		OutputSchema   respjson.Field
+		Requires       respjson.Field
 		RuntimeVersion respjson.Field
 		Sha256         respjson.Field
 		SizeBytes      respjson.Field
@@ -317,6 +345,79 @@ func (r *FunctionVersionAPIKeyFull) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// The stored source of this version, as files-api describes it; null when there is
+// none.
+type FunctionVersionFile struct {
+	ID         string                        `json:"id" api:"required" format:"uuid"`
+	AttachedTo FunctionVersionFileAttachedTo `json:"attachedTo" api:"required"`
+	Billed     bool                          `json:"billed" api:"required"`
+	CreatedAt  time.Time                     `json:"createdAt" api:"required" format:"date-time"`
+	CreatedBy  string                        `json:"createdBy" api:"required" format:"uuid"`
+	// Whether the owner may delete this File through DELETE /files/{id}
+	Deletable bool      `json:"deletable" api:"required"`
+	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
+	// Any of "expired", "user", "resource", "abandoned".
+	DeleteReason string    `json:"deleteReason" api:"required"`
+	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Filename     string    `json:"filename" api:"required"`
+	Md5          string    `json:"md5" api:"required"`
+	MimeType     string    `json:"mimeType" api:"required"`
+	// Purpose name, see the purposes list.
+	Purpose   string  `json:"purpose" api:"required"`
+	SizeBytes float64 `json:"sizeBytes" api:"required"`
+	// Any of "user", "agent", "workflow", "system".
+	Source string `json:"source" api:"required"`
+	// Any of "pending", "ready", "deleting", "deleted".
+	Status string `json:"status" api:"required"`
+	URL    string `json:"url" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		AttachedTo   respjson.Field
+		Billed       respjson.Field
+		CreatedAt    respjson.Field
+		CreatedBy    respjson.Field
+		Deletable    respjson.Field
+		DeletedAt    respjson.Field
+		DeleteReason respjson.Field
+		ExpiresAt    respjson.Field
+		Filename     respjson.Field
+		Md5          respjson.Field
+		MimeType     respjson.Field
+		Purpose      respjson.Field
+		SizeBytes    respjson.Field
+		Source       respjson.Field
+		Status       respjson.Field
+		URL          respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionFile) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionFile) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionVersionFileAttachedTo struct {
+	ID   string `json:"id" api:"required"`
+	Type string `json:"type" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionFileAttachedTo) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionFileAttachedTo) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type FunctionVersionInspectError struct {
 	Code    string                             `json:"code" api:"required"`
 	Message string                             `json:"message" api:"required"`
@@ -377,6 +478,44 @@ func (r *FunctionVersionInspectErrorErrorRepair) UnmarshalJSON(data []byte) erro
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// What the function declares it needs; null for a version inspected by an older
+// runtime.
+type FunctionVersionRequires struct {
+	// Package names of the vault credentials the function reads, sorted and unique.
+	Credentials []string `json:"credentials" api:"required"`
+	// The function needs a device; a run without one is refused.
+	Device bool `json:"device" api:"required"`
+	// The function uses a mailbox.
+	Mailbox bool `json:"mailbox" api:"required"`
+	// The function uses a proxy.
+	Proxy bool `json:"proxy" api:"required"`
+	// The function starts tasks.
+	Tasks bool `json:"tasks" api:"required"`
+	// The function calls the platform AI; usage is billed to the run organization.
+	AI bool `json:"ai"`
+	// Label of the mailbox the function binds with binding(label=...); absent when it
+	// takes the owner's only mailbox or uses none.
+	MailboxLabel string `json:"mailboxLabel"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Credentials  respjson.Field
+		Device       respjson.Field
+		Mailbox      respjson.Field
+		Proxy        respjson.Field
+		Tasks        respjson.Field
+		AI           respjson.Field
+		MailboxLabel respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionRequires) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionRequires) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type FunctionVersionStatus string
 
 const (
@@ -386,22 +525,37 @@ const (
 )
 
 type ServerlessFunction struct {
-	ID                 string          `json:"id" api:"required" format:"uuid"`
-	CreatedAt          time.Time       `json:"createdAt" api:"required" format:"date-time"`
-	Description        string          `json:"description" api:"required"`
+	ID              string    `json:"id" api:"required" format:"uuid"`
+	AgentReleasable bool      `json:"agentReleasable" api:"required"`
+	CreatedAt       time.Time `json:"createdAt" api:"required" format:"date-time"`
+	Description     string    `json:"description" api:"required"`
+	// The version that `version: 'latest'` runs now; null when no version can run.
+	EffectiveVersion   int64           `json:"effectiveVersion" api:"required"`
 	LatestReadyVersion int64           `json:"latestReadyVersion" api:"required"`
 	LatestVersion      FunctionVersion `json:"latestVersion" api:"required"`
-	Name               string          `json:"name" api:"required"`
-	UpdatedAt          time.Time       `json:"updatedAt" api:"required" format:"date-time"`
-	VersionCount       int64           `json:"versionCount" api:"required"`
+	// Any of "owner", "agent".
+	ManagedBy       ServerlessFunctionManagedBy `json:"managedBy" api:"required"`
+	Name            string                      `json:"name" api:"required"`
+	ReleasedVersion int64                       `json:"releasedVersion" api:"required"`
+	// Any of "automatic", "manual".
+	ReleaseMode     ServerlessFunctionReleaseMode `json:"releaseMode" api:"required"`
+	ReleaseRevision int64                         `json:"releaseRevision" api:"required"`
+	UpdatedAt       time.Time                     `json:"updatedAt" api:"required" format:"date-time"`
+	VersionCount    int64                         `json:"versionCount" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID                 respjson.Field
+		AgentReleasable    respjson.Field
 		CreatedAt          respjson.Field
 		Description        respjson.Field
+		EffectiveVersion   respjson.Field
 		LatestReadyVersion respjson.Field
 		LatestVersion      respjson.Field
+		ManagedBy          respjson.Field
 		Name               respjson.Field
+		ReleasedVersion    respjson.Field
+		ReleaseMode        respjson.Field
+		ReleaseRevision    respjson.Field
 		UpdatedAt          respjson.Field
 		VersionCount       respjson.Field
 		ExtraFields        map[string]respjson.Field
@@ -414,6 +568,20 @@ func (r ServerlessFunction) RawJSON() string { return r.JSON.raw }
 func (r *ServerlessFunction) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
+
+type ServerlessFunctionManagedBy string
+
+const (
+	ServerlessFunctionManagedByOwner ServerlessFunctionManagedBy = "owner"
+	ServerlessFunctionManagedByAgent ServerlessFunctionManagedBy = "agent"
+)
+
+type ServerlessFunctionReleaseMode string
+
+const (
+	ServerlessFunctionReleaseModeAutomatic ServerlessFunctionReleaseMode = "automatic"
+	ServerlessFunctionReleaseModeManual    ServerlessFunctionReleaseMode = "manual"
+)
 
 type ComputeFunctionNewResponse struct {
 	Data ServerlessFunction `json:"data" api:"required"`
@@ -497,6 +665,90 @@ func (r *ComputeFunctionListResponseData) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type ComputeFunctionRuntimesResponse struct {
+	Data ComputeFunctionRuntimesResponseData `json:"data" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Data        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ComputeFunctionRuntimesResponse) RawJSON() string { return r.JSON.raw }
+func (r *ComputeFunctionRuntimesResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type ComputeFunctionRuntimesResponseData struct {
+	Items []ComputeFunctionRuntimesResponseDataItem `json:"items" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Items       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ComputeFunctionRuntimesResponseData) RawJSON() string { return r.JSON.raw }
+func (r *ComputeFunctionRuntimesResponseData) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type ComputeFunctionRuntimesResponseDataItem struct {
+	// Value of `runtimeVersion` when creating a function, version or validation.
+	ID string `json:"id" api:"required"`
+	// Whether new versions get this runtime when `runtimeVersion` is omitted.
+	Default bool `json:"default" api:"required"`
+	// Versions of the Mobilerun packages installed in the runtime.
+	Packages ComputeFunctionRuntimesResponseDataItemPackages `json:"packages" api:"required"`
+	Python   string                                          `json:"python" api:"required"`
+	// A deprecated runtime keeps running its versions but cannot be chosen for a new
+	// one.
+	//
+	// Any of "supported", "deprecated".
+	Status string `json:"status" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Default     respjson.Field
+		Packages    respjson.Field
+		Python      respjson.Field
+		Status      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ComputeFunctionRuntimesResponseDataItem) RawJSON() string { return r.JSON.raw }
+func (r *ComputeFunctionRuntimesResponseDataItem) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Versions of the Mobilerun packages installed in the runtime.
+type ComputeFunctionRuntimesResponseDataItemPackages struct {
+	MobilerunCore      string `json:"mobilerun-core" api:"required"`
+	MobilerunFunctions string `json:"mobilerun-functions" api:"required"`
+	MobilerunSDK       string `json:"mobilerun-sdk" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		MobilerunCore      respjson.Field
+		MobilerunFunctions respjson.Field
+		MobilerunSDK       respjson.Field
+		ExtraFields        map[string]respjson.Field
+		raw                string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ComputeFunctionRuntimesResponseDataItemPackages) RawJSON() string { return r.JSON.raw }
+func (r *ComputeFunctionRuntimesResponseDataItemPackages) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type ComputeFunctionSourceResponse struct {
 	Data FunctionSource `json:"data" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -514,11 +766,14 @@ func (r *ComputeFunctionSourceResponse) UnmarshalJSON(data []byte) error {
 }
 
 type ComputeFunctionNewParams struct {
-	Name        string                              `json:"name" api:"required"`
-	Source      string                              `json:"source" api:"required"`
-	Description param.Opt[string]                   `json:"description,omitzero"`
-	APIKey      ComputeFunctionNewParamsAPIKeyUnion `json:"apiKey,omitzero"`
-	Manifest    FunctionManifestParam               `json:"manifest,omitzero"`
+	Name        string            `json:"name" api:"required"`
+	Source      string            `json:"source" api:"required"`
+	Description param.Opt[string] `json:"description,omitzero"`
+	// Runtime to pin the new version to; see GET /compute/functions/runtimes. Omit it
+	// to use the default runtime.
+	RuntimeVersion param.Opt[string]                   `json:"runtimeVersion,omitzero"`
+	APIKey         ComputeFunctionNewParamsAPIKeyUnion `json:"apiKey,omitzero"`
+	Manifest       FunctionManifestParam               `json:"manifest,omitzero"`
 	paramObj
 }
 

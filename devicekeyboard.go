@@ -111,8 +111,6 @@ type DeviceKeyboardWriteParams struct {
 	ErrorRate param.Opt[float64] `json:"errorRate,omitzero"`
 	// Request human-like input where supported by the device. Defaults to false.
 	Humanize param.Opt[bool] `json:"humanize,omitzero"`
-	// Deprecated: use humanize. Both names must agree when supplied together.
-	Stealth param.Opt[bool] `json:"stealth,omitzero"`
 	// Words per minute for humanized typing. 0 uses the device default.
 	Wpm              param.Opt[int64] `json:"wpm,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`

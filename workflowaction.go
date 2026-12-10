@@ -135,12 +135,9 @@ type Action struct {
 	OwnerID string `json:"ownerId" api:"required" format:"uuid"`
 	// Deprecated: use uses.
 	//
-	// Any of "tasks_api", "devices_api", "agents_api", "webhooks", "integrations_api",
-	// "triggers_api", "sandbox_api".
-	//
 	// Deprecated: deprecated
-	Service   ActionService `json:"service" api:"required"`
-	UpdatedAt time.Time     `json:"updatedAt" api:"required" format:"date-time"`
+	Service   string    `json:"service" api:"required"`
+	UpdatedAt time.Time `json:"updatedAt" api:"required" format:"date-time"`
 	// Deprecated: use ownerId (tenancy) / createdBy (actor).
 	//
 	// Deprecated: deprecated
@@ -176,19 +173,6 @@ func (r Action) RawJSON() string { return r.JSON.raw }
 func (r *Action) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
-
-// Deprecated: use uses.
-type ActionService string
-
-const (
-	ActionServiceTasksAPI        ActionService = "tasks_api"
-	ActionServiceDevicesAPI      ActionService = "devices_api"
-	ActionServiceAgentsAPI       ActionService = "agents_api"
-	ActionServiceWebhooks        ActionService = "webhooks"
-	ActionServiceIntegrationsAPI ActionService = "integrations_api"
-	ActionServiceTriggersAPI     ActionService = "triggers_api"
-	ActionServiceSandboxAPI      ActionService = "sandbox_api"
-)
 
 type WorkflowActionNewResponse struct {
 	Data Action `json:"data" api:"required"`
@@ -313,6 +297,8 @@ type WorkflowActionListParams struct {
 	Page     param.Opt[int64]  `query:"page,omitzero" json:"-"`
 	PageSize param.Opt[int64]  `query:"pageSize,omitzero" json:"-"`
 	Search   param.Opt[string] `query:"search,omitzero" json:"-"`
+	// Filter by service name.
+	Service param.Opt[string] `query:"service,omitzero" json:"-"`
 	// Any of "name", "createdAt", "updatedAt".
 	OrderBy WorkflowActionListParamsOrderBy `query:"orderBy,omitzero" json:"-"`
 	// Any of "asc", "desc".
@@ -321,9 +307,6 @@ type WorkflowActionListParams struct {
 	//
 	// Any of "agent_routine".
 	Profile WorkflowActionListParamsProfile `query:"profile,omitzero" json:"-"`
-	// Any of "tasks_api", "devices_api", "agents_api", "webhooks", "integrations_api",
-	// "triggers_api", "sandbox_api".
-	Service WorkflowActionListParamsService `query:"service,omitzero" json:"-"`
 	paramObj
 }
 
@@ -356,16 +339,4 @@ type WorkflowActionListParamsProfile string
 
 const (
 	WorkflowActionListParamsProfileAgentRoutine WorkflowActionListParamsProfile = "agent_routine"
-)
-
-type WorkflowActionListParamsService string
-
-const (
-	WorkflowActionListParamsServiceTasksAPI        WorkflowActionListParamsService = "tasks_api"
-	WorkflowActionListParamsServiceDevicesAPI      WorkflowActionListParamsService = "devices_api"
-	WorkflowActionListParamsServiceAgentsAPI       WorkflowActionListParamsService = "agents_api"
-	WorkflowActionListParamsServiceWebhooks        WorkflowActionListParamsService = "webhooks"
-	WorkflowActionListParamsServiceIntegrationsAPI WorkflowActionListParamsService = "integrations_api"
-	WorkflowActionListParamsServiceTriggersAPI     WorkflowActionListParamsService = "triggers_api"
-	WorkflowActionListParamsServiceSandboxAPI      WorkflowActionListParamsService = "sandbox_api"
 )
