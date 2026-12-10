@@ -38,6 +38,8 @@ func NewWorkflowFlowActionService(opts ...option.RequestOption) (r WorkflowFlowA
 
 // Return the ordered list of actions attached to a flow, including any nested
 // child actions. Returns 404 if the flow does not exist.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowActionService) List(ctx context.Context, flowID string, opts ...option.RequestOption) (res *WorkflowFlowActionListResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if flowID == "" {
@@ -57,6 +59,8 @@ func (r *WorkflowFlowActionService) List(ctx context.Context, flowID string, opt
 // Supports an optional `Idempotency-Key` header (1-255 printable ASCII
 // characters). Replays with the same key and an identical body return the original
 // 201; a changed body under the same key returns 422 `idempotency_key_reused`.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowActionService) Add(ctx context.Context, flowID string, body WorkflowFlowActionAddParams, opts ...option.RequestOption) (res *WorkflowFlowActionAddResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if flowID == "" {
@@ -70,6 +74,8 @@ func (r *WorkflowFlowActionService) Add(ctx context.Context, flowID string, body
 
 // Remove a single action from a flow by its `flowActionId`. Returns 404 if the
 // flow or flow action does not exist.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowActionService) Remove(ctx context.Context, flowActionID string, body WorkflowFlowActionRemoveParams, opts ...option.RequestOption) (res *WorkflowFlowActionRemoveResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if body.FlowID == "" {
@@ -89,6 +95,8 @@ func (r *WorkflowFlowActionService) Remove(ctx context.Context, flowActionID str
 // required). Each action references an `actionId` and a unique `position`, and may
 // include nested `children`, a `nameOverride`, param `overrides`, and a
 // `continueOnError` flag. Returns 404 if the flow does not exist.
+//
+// Deprecated: deprecated
 func (r *WorkflowFlowActionService) Replace(ctx context.Context, flowID string, body WorkflowFlowActionReplaceParams, opts ...option.RequestOption) (res *WorkflowFlowActionReplaceResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if flowID == "" {

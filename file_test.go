@@ -13,7 +13,7 @@ import (
 	"github.com/droidrun/mobilerun-sdk-go/v6/option"
 )
 
-func TestFileUpdateWithOptionalParams(t *testing.T) {
+func TestFileGet(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -26,14 +26,7 @@ func TestFileUpdateWithOptionalParams(t *testing.T) {
 		option.WithBaseURL(baseURL),
 		option.WithAPIKey("My API Key"),
 	)
-	_, err := client.Files.Update(
-		context.TODO(),
-		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
-		mobilerun.FileUpdateParams{
-			DisplayName: mobilerun.String("x"),
-			Enabled:     mobilerun.Bool(true),
-		},
-	)
+	_, err := client.Files.Get(context.TODO(), "550e8400-e29b-41d4-a716-446655440000")
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {
@@ -57,7 +50,13 @@ func TestFileListWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Files.List(context.TODO(), mobilerun.FileListParams{
-		Zone: mobilerun.FileListParamsZoneUser,
+		AttachedID:   mobilerun.String("x"),
+		AttachedType: mobilerun.String("x"),
+		Billable:     mobilerun.FileListParamsBillableTrue,
+		Cursor:       mobilerun.String("cursor"),
+		Limit:        mobilerun.Int(1),
+		Purpose:      mobilerun.FileListParamsPurposeAgentFile,
+		Status:       mobilerun.FileListParamsStatusPending,
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
@@ -81,7 +80,7 @@ func TestFileDelete(t *testing.T) {
 		option.WithBaseURL(baseURL),
 		option.WithAPIKey("My API Key"),
 	)
-	_, err := client.Files.Delete(context.TODO(), "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e")
+	err := client.Files.Delete(context.TODO(), "550e8400-e29b-41d4-a716-446655440000")
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {
@@ -91,7 +90,7 @@ func TestFileDelete(t *testing.T) {
 	}
 }
 
-func TestFileCancelPending(t *testing.T) {
+func TestFileContents(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -104,7 +103,7 @@ func TestFileCancelPending(t *testing.T) {
 		option.WithBaseURL(baseURL),
 		option.WithAPIKey("My API Key"),
 	)
-	_, err := client.Files.CancelPending(context.TODO(), "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e")
+	err := client.Files.Contents(context.TODO(), "550e8400-e29b-41d4-a716-446655440000")
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {
@@ -114,7 +113,7 @@ func TestFileCancelPending(t *testing.T) {
 	}
 }
 
-func TestFileConfirm(t *testing.T) {
+func TestFileUsage(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -127,59 +126,7 @@ func TestFileConfirm(t *testing.T) {
 		option.WithBaseURL(baseURL),
 		option.WithAPIKey("My API Key"),
 	)
-	_, err := client.Files.Confirm(context.TODO(), "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e")
-	if err != nil {
-		var apierr *mobilerun.Error
-		if errors.As(err, &apierr) {
-			t.Log(string(apierr.DumpRequest(true)))
-		}
-		t.Fatalf("err should be nil: %s", err.Error())
-	}
-}
-
-func TestFileDownload(t *testing.T) {
-	t.Skip("Mock server tests are disabled")
-	baseURL := "http://localhost:4010"
-	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
-		baseURL = envURL
-	}
-	if !testutil.CheckTestServer(t, baseURL) {
-		return
-	}
-	client := mobilerun.NewClient(
-		option.WithBaseURL(baseURL),
-		option.WithAPIKey("My API Key"),
-	)
-	err := client.Files.Download(context.TODO(), "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e")
-	if err != nil {
-		var apierr *mobilerun.Error
-		if errors.As(err, &apierr) {
-			t.Log(string(apierr.DumpRequest(true)))
-		}
-		t.Fatalf("err should be nil: %s", err.Error())
-	}
-}
-
-func TestFileUploadURLWithOptionalParams(t *testing.T) {
-	t.Skip("Mock server tests are disabled")
-	baseURL := "http://localhost:4010"
-	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
-		baseURL = envURL
-	}
-	if !testutil.CheckTestServer(t, baseURL) {
-		return
-	}
-	client := mobilerun.NewClient(
-		option.WithBaseURL(baseURL),
-		option.WithAPIKey("My API Key"),
-	)
-	_, err := client.Files.UploadURL(context.TODO(), mobilerun.FileUploadURLParams{
-		Filename:      "x",
-		MimeType:      "x",
-		SizeBytes:     1,
-		ChatSessionID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
-		Zone:          mobilerun.FileUploadURLParamsZoneUser,
-	})
+	_, err := client.Files.Usage(context.TODO())
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {
