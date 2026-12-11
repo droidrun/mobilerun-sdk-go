@@ -90,6 +90,9 @@ func (r *ConnectCountryListResponse) UnmarshalJSON(data []byte) error {
 }
 
 type ConnectCountryListParams struct {
+	// Only list countries served by this traffic feature (tier). An unknown feature
+	// lists no countries.
+	Feature param.Opt[string] `query:"feature,omitzero" json:"-"`
 	// Page number (1-based).
 	Page param.Opt[int64] `query:"page,omitzero" json:"-"`
 	// Number of items per page.
