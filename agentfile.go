@@ -216,6 +216,7 @@ type AgentFileUpdateResponseFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -237,6 +238,7 @@ type AgentFileUpdateResponseFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -486,6 +488,7 @@ type AgentFileListResponseFileFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -507,6 +510,7 @@ type AgentFileListResponseFileFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -780,6 +784,7 @@ type AgentFileConfirmResponseFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -801,6 +806,7 @@ type AgentFileConfirmResponseFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -1056,6 +1062,7 @@ type AgentFileListAllResponseFileFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -1077,6 +1084,7 @@ type AgentFileListAllResponseFileFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -1281,6 +1289,7 @@ type AgentFileUploadURLResponseFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -1302,6 +1311,7 @@ type AgentFileUploadURLResponseFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
