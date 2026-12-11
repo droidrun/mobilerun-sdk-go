@@ -342,6 +342,7 @@ type RoutineRunGetResponseDataArtifactFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -363,6 +364,7 @@ type RoutineRunGetResponseDataArtifactFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -489,6 +491,7 @@ type RoutineRunGetResponseDataFileFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -510,6 +513,7 @@ type RoutineRunGetResponseDataFileFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
