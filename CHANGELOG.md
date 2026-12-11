@@ -1,5 +1,17 @@
 # Changelog
 
+## [6.6.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.5.0...v6.6.0) (2026-12-11)
+
+
+### Features
+
+* **sdk:** devices state history ([642e46d](https://github.com/droidrun/mobilerun-sdk-go/commit/642e46d508e80bf7bc6da743d029d9fad6317715))
+
+
+### Chores
+
+* release 6.6.0 ([7ebcd74](https://github.com/droidrun/mobilerun-sdk-go/commit/7ebcd747b602446a2b98c37f848301cf998dc4af))
+
 ## [6.5.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.4.0...v6.5.0) (2026-12-10)
 
 
