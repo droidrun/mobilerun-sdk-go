@@ -113,9 +113,10 @@ func (r *AppService) ConfirmUpload(ctx context.Context, id string, opts ...optio
 // including those 404/409 errors, carries `Idempotent-Replayed: true`. A same-key
 // request still in flight after a 5 s wait is a 409
 // `idempotency_request_in_progress` (retry after `Retry-After`). With Files
-// enabled, every member requires measured sizeBytes (400 if missing). Returns
-// canonical uploads; legacy mints return r2UploadUrls. Files identities persist
-// across target failures so the same key can resume the same members.
+// enabled, SHA and sizeBytes on every member select strict canonical uploads.
+// Otherwise returns r2UploadUrls for plain Files PUTs. Confirmation measures size
+// without digest verification. Files identities persist across target failures so
+// the same key can resume the same members.
 func (r *AppService) NewSignedUploadURL(ctx context.Context, body AppNewSignedUploadURLParams, opts ...option.RequestOption) (res *AppNewSignedUploadURLResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "apps/create-signed-upload-url"
@@ -751,6 +752,7 @@ type AppNewSignedUploadURLResponseUploadFile struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -773,6 +775,7 @@ type AppNewSignedUploadURLResponseUploadFile struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -1013,7 +1016,7 @@ type AppNewSignedUploadURLParamsFile struct {
 	ContentType string            `json:"contentType,omitzero" api:"required"`
 	FileName    string            `json:"fileName" api:"required"`
 	Sha256      param.Opt[string] `json:"sha256,omitzero"`
-	// Measured member bytes. Required (400) when Files storage is enabled.
+	// Declared member bytes. All members need SHA and size to select strict uploads.
 	SizeBytes param.Opt[int64] `json:"sizeBytes,omitzero"`
 	paramObj
 }
