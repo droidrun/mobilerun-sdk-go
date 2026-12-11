@@ -110,6 +110,7 @@ func TestConnectProxyBuyWithOptionalParams(t *testing.T) {
 	_, err := client.Connect.Proxies.Buy(context.TODO(), mobilerun.ConnectProxyBuyParams{
 		Country: "country",
 		Type:    mobilerun.ConnectProxyBuyParamsTypeDedicatedResidential,
+		Feature: mobilerun.String("feature"),
 		Name:    mobilerun.String("name"),
 	})
 	if err != nil {
