@@ -131,8 +131,13 @@ func (r *ConnectProxyService) Checkout(ctx context.Context, id string, opts ...o
 // checked to work; its credentials and country stay the same, its exit IP changes.
 // Intended for callers that are about to depend on the proxy (e.g. while
 // provisioning a phone). After `rotated`, the gateway uses the new session within
-// about 30 seconds. A `refused` or `unreachable` result is not an error: the
-// response describes the proxy's state.
+// about 30 seconds. For a proxy in a rotating (shared) pool, the check probes the
+// exit the proxy shares with others: a refusal that a second probe confirms moves
+// the proxy, and every proxy sharing that exit, to another exit and answers
+// `rotated`; the next connection uses the new exit, and connections still open on
+// the old one are closed. A dedicated proxy is only checked, never moved. A
+// `refused` or `unreachable` result is not an error: the response describes the
+// proxy's state.
 func (r *ConnectProxyService) EnsureHealthy(ctx context.Context, id string, opts ...option.RequestOption) (res *ConnectProxyEnsureHealthyResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if id == "" {
@@ -192,6 +197,41 @@ func (r *ConnectProxyService) Ping(ctx context.Context, id string, opts ...optio
 	return res, err
 }
 
+// Answers whether new connections through the proxy are allowed right now, by the
+// same check the gateway applies to a SOCKS5 connection. A proxy that is not
+// billed by prepaid traffic is always usable. The balance of a prepaid proxy is
+// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`); while it
+// cannot be read yet the proxy is reported usable with reason
+// `BALANCE_UNAVAILABLE`, so callers can fail open.
+func (r *ConnectProxyService) Quota(ctx context.Context, id string, opts ...option.RequestOption) (res *ConnectProxyQuotaResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	if id == "" {
+		err = errors.New("missing required id parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("connect/proxies/%s/quota", id)
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, nil, &res, opts...)
+	return res, err
+}
+
+// Moves the proxy to another exit of its pool, so its exit IP changes. It never
+// lands on an exit the proxy used within the pool's rotation window. Credentials,
+// country and type stay the same. Only proxies on a pool with a rotation limit can
+// rotate (409 otherwise); rotations are counted per owner per pool over a rolling
+// window, and past the limit the call answers 429 with Retry-After. `moved`: the
+// proxy uses the new exit now. `acquiring`: the new exit is being set up and the
+// proxy switches to it once it is ready, meanwhile it keeps its current exit.
+func (r *ConnectProxyService) Rotate(ctx context.Context, id string, opts ...option.RequestOption) (res *ConnectProxyRotateResponse, err error) {
+	opts = slices.Concat(r.options, opts)
+	if id == "" {
+		err = errors.New("missing required id parameter")
+		return nil, err
+	}
+	path := fmt.Sprintf("connect/proxies/%s/rotate", id)
+	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, nil, &res, opts...)
+	return res, err
+}
+
 // A proxy including its password. Returned only on create and single-proxy reads.
 type ConnectProxyGetResponse struct {
 	ID string `json:"id" api:"required" format:"uuid"`
@@ -223,22 +263,29 @@ type ConnectProxyGetResponse struct {
 	// Checkout URL to complete payment while status is `pending_payment`. Null once
 	// paid or when no payment was required.
 	PaymentURL string `json:"paymentUrl" api:"nullable"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Password    respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		PaymentURL  respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Password     respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		PaymentURL   respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -308,20 +355,27 @@ type ConnectProxyUpdateResponse struct {
 	Username string                         `json:"username" api:"required"`
 	// Any of "included", "standalone_paid".
 	BillingMode ConnectProxyUpdateResponseBillingMode `json:"billingMode"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -391,20 +445,27 @@ type ConnectProxyListResponse struct {
 	Username string                       `json:"username" api:"required"`
 	// Any of "included", "standalone_paid".
 	BillingMode ConnectProxyListResponseBillingMode `json:"billingMode"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -478,22 +539,29 @@ type ConnectProxyBuyResponse struct {
 	// Checkout URL to complete payment while status is `pending_payment`. Null once
 	// paid or when no payment was required.
 	PaymentURL string `json:"paymentUrl" api:"nullable"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Password    respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		PaymentURL  respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Password     respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		PaymentURL   respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -682,6 +750,134 @@ func (r *ConnectProxyPingResponseLatency) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Whether a proxy can take new connections, and why not.
+type ConnectProxyQuotaResponse struct {
+	// `TRAFFIC_EXHAUSTED`: the prepaid traffic is used up (`usable` is false).
+	// `BALANCE_UNAVAILABLE`: the balance cannot be read yet; the proxy is reported
+	// usable. `null`: nothing to report.
+	//
+	// Any of "TRAFFIC_EXHAUSTED", "BALANCE_UNAVAILABLE".
+	Reason ConnectProxyQuotaResponseReason `json:"reason" api:"required"`
+	// False only when the prepaid traffic balance is known to be used up.
+	Usable bool `json:"usable" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Reason      respjson.Field
+		Usable      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ConnectProxyQuotaResponse) RawJSON() string { return r.JSON.raw }
+func (r *ConnectProxyQuotaResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `TRAFFIC_EXHAUSTED`: the prepaid traffic is used up (`usable` is false).
+// `BALANCE_UNAVAILABLE`: the balance cannot be read yet; the proxy is reported
+// usable. `null`: nothing to report.
+type ConnectProxyQuotaResponseReason string
+
+const (
+	ConnectProxyQuotaResponseReasonTrafficExhausted   ConnectProxyQuotaResponseReason = "TRAFFIC_EXHAUSTED"
+	ConnectProxyQuotaResponseReasonBalanceUnavailable ConnectProxyQuotaResponseReason = "BALANCE_UNAVAILABLE"
+)
+
+// The outcome of a rotate.
+type ConnectProxyRotateResponse struct {
+	// `moved`: the proxy uses the new exit now. `acquiring`: the new exit is being set
+	// up; the proxy keeps its current exit until it is ready.
+	//
+	// Any of "moved", "acquiring".
+	Outcome ConnectProxyRotateResponseOutcome `json:"outcome" api:"required"`
+	// A provisioned proxy without its credentials.
+	Proxy ConnectProxyRotateResponseProxy `json:"proxy" api:"required"`
+	// Rotations the owner has left in this pool within the current window.
+	RotationsLeft int64 `json:"rotationsLeft" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Outcome       respjson.Field
+		Proxy         respjson.Field
+		RotationsLeft respjson.Field
+		ExtraFields   map[string]respjson.Field
+		raw           string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ConnectProxyRotateResponse) RawJSON() string { return r.JSON.raw }
+func (r *ConnectProxyRotateResponse) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `moved`: the proxy uses the new exit now. `acquiring`: the new exit is being set
+// up; the proxy keeps its current exit until it is ready.
+type ConnectProxyRotateResponseOutcome string
+
+const (
+	ConnectProxyRotateResponseOutcomeMoved     ConnectProxyRotateResponseOutcome = "moved"
+	ConnectProxyRotateResponseOutcomeAcquiring ConnectProxyRotateResponseOutcome = "acquiring"
+)
+
+// A provisioned proxy without its credentials.
+type ConnectProxyRotateResponseProxy struct {
+	ID string `json:"id" api:"required" format:"uuid"`
+	// ISO 3166-1 alpha-2 country code (lowercase).
+	Country   string    `json:"country" api:"required"`
+	CreatedAt time.Time `json:"createdAt" api:"required" format:"date-time"`
+	Host      string    `json:"host" api:"required"`
+	// Display name for the proxy. Set it on create or change it with PATCH; when no
+	// name has been set, a label generated from the proxy's country, type, and id is
+	// returned instead — so this is never empty.
+	Name string `json:"name" api:"required"`
+	Port int64  `json:"port" api:"required"`
+	// Lifecycle of a proxy. A freshly created proxy is `checking` while its billing
+	// identity is being resolved — clients should poll until a `paymentUrl` or a later
+	// status appears — then `provisioning` — or `pending_payment` until the customer
+	// completes checkout — and becomes `active` once its upstream is assigned.
+	// `cancelling` retains full access through the paid period; when the subscription
+	// expires the proxy is `ended`. `error` marks a failed provisioning attempt.
+	//
+	// Any of "checking", "pending_payment", "provisioning", "active", "cancelling",
+	// "ended", "error".
+	Status string `json:"status" api:"required"`
+	// Any of "dedicated_residential", "residential", "mobile".
+	Type     string `json:"type" api:"required"`
+	Username string `json:"username" api:"required"`
+	// Any of "included", "standalone_paid".
+	BillingMode string `json:"billingMode"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r ConnectProxyRotateResponseProxy) RawJSON() string { return r.JSON.raw }
+func (r *ConnectProxyRotateResponseProxy) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type ConnectProxyUpdateParams struct {
 	// New display name, up to 64 characters excluding surrounding whitespace, and
 	// containing no NUL. Send null (or an empty/whitespace-only string) to drop a
@@ -727,6 +923,9 @@ type ConnectProxyBuyParams struct {
 	Country string `json:"country" api:"required" format:"country-code"`
 	// Any of "dedicated_residential", "residential", "mobile".
 	Type ConnectProxyBuyParamsType `json:"type,omitzero" api:"required"`
+	// The traffic feature (tier) to serve and bill this proxy with. Omit to use the
+	// best tier the account has balance on.
+	Feature param.Opt[string] `json:"feature,omitzero"`
 	// Display name for the proxy, up to 64 characters excluding surrounding
 	// whitespace, and containing no NUL. Omit it (or send only whitespace) to get a
 	// generated label built from the country, type, and id.
