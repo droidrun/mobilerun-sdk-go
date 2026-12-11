@@ -126,6 +126,7 @@ type FileGetResponseData struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -147,6 +148,7 @@ type FileGetResponseData struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -231,6 +233,7 @@ type FileListResponseDataItem struct {
 	MimeType     string    `json:"mimeType" api:"required"`
 	// Purpose name, see the purposes list.
 	Purpose   string  `json:"purpose" api:"required"`
+	Sha256    string  `json:"sha256" api:"required"`
 	SizeBytes float64 `json:"sizeBytes" api:"required"`
 	// Any of "user", "agent", "workflow", "system".
 	Source string `json:"source" api:"required"`
@@ -252,6 +255,7 @@ type FileListResponseDataItem struct {
 		Md5          respjson.Field
 		MimeType     respjson.Field
 		Purpose      respjson.Field
+		Sha256       respjson.Field
 		SizeBytes    respjson.Field
 		Source       respjson.Field
 		Status       respjson.Field
@@ -358,8 +362,8 @@ type FileListParams struct {
 	// Any of "agent_file", "routine_file", "routine_screenshot",
 	// "routine_recording_video", "app_package", "app_icon", "store_screenshot",
 	// "device_recording_video", "device_recording_trajectory", "device_screenshot",
-	// "task_screenshot", "task_ui_state", "task_gif", "sandbox_script",
-	// "sandbox_run_output", "sandbox_run_log", "stream_feedback".
+	// "agent_screenshot", "task_screenshot", "task_ui_state", "task_gif",
+	// "sandbox_script", "sandbox_run_output", "sandbox_run_log", "stream_feedback".
 	Purpose FileListParamsPurpose `query:"purpose,omitzero" json:"-"`
 	// Without status, deleted and deleting files are omitted.
 	//
@@ -398,6 +402,7 @@ const (
 	FileListParamsPurposeDeviceRecordingVideo      FileListParamsPurpose = "device_recording_video"
 	FileListParamsPurposeDeviceRecordingTrajectory FileListParamsPurpose = "device_recording_trajectory"
 	FileListParamsPurposeDeviceScreenshot          FileListParamsPurpose = "device_screenshot"
+	FileListParamsPurposeAgentScreenshot           FileListParamsPurpose = "agent_screenshot"
 	FileListParamsPurposeTaskScreenshot            FileListParamsPurpose = "task_screenshot"
 	FileListParamsPurposeTaskUiState               FileListParamsPurpose = "task_ui_state"
 	FileListParamsPurposeTaskGif                   FileListParamsPurpose = "task_gif"

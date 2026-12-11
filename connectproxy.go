@@ -131,8 +131,13 @@ func (r *ConnectProxyService) Checkout(ctx context.Context, id string, opts ...o
 // checked to work; its credentials and country stay the same, its exit IP changes.
 // Intended for callers that are about to depend on the proxy (e.g. while
 // provisioning a phone). After `rotated`, the gateway uses the new session within
-// about 30 seconds. A `refused` or `unreachable` result is not an error: the
-// response describes the proxy's state.
+// about 30 seconds. For a proxy in a rotating (shared) pool, the check probes the
+// exit the proxy shares with others: a refusal that a second probe confirms moves
+// the proxy, and every proxy sharing that exit, to another exit and answers
+// `rotated`; the next connection uses the new exit, and connections still open on
+// the old one are closed. A dedicated proxy is only checked, never moved. A
+// `refused` or `unreachable` result is not an error: the response describes the
+// proxy's state.
 func (r *ConnectProxyService) EnsureHealthy(ctx context.Context, id string, opts ...option.RequestOption) (res *ConnectProxyEnsureHealthyResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if id == "" {
@@ -223,22 +228,29 @@ type ConnectProxyGetResponse struct {
 	// Checkout URL to complete payment while status is `pending_payment`. Null once
 	// paid or when no payment was required.
 	PaymentURL string `json:"paymentUrl" api:"nullable"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Password    respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		PaymentURL  respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Password     respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		PaymentURL   respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -308,20 +320,27 @@ type ConnectProxyUpdateResponse struct {
 	Username string                         `json:"username" api:"required"`
 	// Any of "included", "standalone_paid".
 	BillingMode ConnectProxyUpdateResponseBillingMode `json:"billingMode"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -391,20 +410,27 @@ type ConnectProxyListResponse struct {
 	Username string                       `json:"username" api:"required"`
 	// Any of "included", "standalone_paid".
 	BillingMode ConnectProxyListResponseBillingMode `json:"billingMode"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -478,22 +504,29 @@ type ConnectProxyBuyResponse struct {
 	// Checkout URL to complete payment while status is `pending_payment`. Null once
 	// paid or when no payment was required.
 	PaymentURL string `json:"paymentUrl" api:"nullable"`
+	// Human-readable explanation, present only while the proxy is waiting on something
+	// that failed and is being retried automatically — for example a `checking` proxy
+	// whose checkout could not be created yet. Omitted once the retry succeeds or the
+	// proxy moves on. Plain text meant for the customer: escape it before rendering
+	// (never insert it as HTML), and do not parse it.
+	StatusReason string `json:"statusReason"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID          respjson.Field
-		Country     respjson.Field
-		CreatedAt   respjson.Field
-		Host        respjson.Field
-		Name        respjson.Field
-		Password    respjson.Field
-		Port        respjson.Field
-		Status      respjson.Field
-		Type        respjson.Field
-		Username    respjson.Field
-		BillingMode respjson.Field
-		PaymentURL  respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		ID           respjson.Field
+		Country      respjson.Field
+		CreatedAt    respjson.Field
+		Host         respjson.Field
+		Name         respjson.Field
+		Password     respjson.Field
+		Port         respjson.Field
+		Status       respjson.Field
+		Type         respjson.Field
+		Username     respjson.Field
+		BillingMode  respjson.Field
+		PaymentURL   respjson.Field
+		StatusReason respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
 	} `json:"-"`
 }
 
@@ -727,6 +760,9 @@ type ConnectProxyBuyParams struct {
 	Country string `json:"country" api:"required" format:"country-code"`
 	// Any of "dedicated_residential", "residential", "mobile".
 	Type ConnectProxyBuyParamsType `json:"type,omitzero" api:"required"`
+	// The traffic feature (tier) to serve and bill this proxy with. Omit to use the
+	// best tier the account has balance on.
+	Feature param.Opt[string] `json:"feature,omitzero"`
 	// Display name for the proxy, up to 64 characters excluding surrounding
 	// whitespace, and containing no NUL. Omit it (or send only whitespace) to get a
 	// generated label built from the country, type, and id.
