@@ -5268,8 +5268,13 @@ func (o *ConnectProxy) Checkout(ctx context.Context, opts ...option.RequestOptio
 // checked to work; its credentials and country stay the same, its exit IP changes.
 // Intended for callers that are about to depend on the proxy (e.g. while
 // provisioning a phone). After `rotated`, the gateway uses the new session within
-// about 30 seconds. A `refused` or `unreachable` result is not an error: the
-// response describes the proxy's state.
+// about 30 seconds. For a proxy in a rotating (shared) pool, the check probes the
+// exit the proxy shares with others: a refusal that a second probe confirms moves
+// the proxy, and every proxy sharing that exit, to another exit and answers
+// `rotated`; the next connection uses the new exit, and connections still open on
+// the old one are closed. A dedicated proxy is only checked, never moved. A
+// `refused` or `unreachable` result is not an error: the response describes the
+// proxy's state.
 func (o *ConnectProxy) EnsureHealthy(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyEnsureHealthyResponse, error) {
 	return o.c.api.Connect.Proxies.EnsureHealthy(ctx, o.id, opts...)
 }
@@ -5296,6 +5301,27 @@ func (o *ConnectProxy) ListConnectionsAutoPaging(ctx context.Context, params mob
 // active, or it has not been sampled since coming online).
 func (o *ConnectProxy) Ping(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyPingResponse, error) {
 	return o.c.api.Connect.Proxies.Ping(ctx, o.id, opts...)
+}
+
+// Answers whether new connections through the proxy are allowed right now, by the
+// same check the gateway applies to a SOCKS5 connection. A proxy that is not
+// billed by prepaid traffic is always usable. The balance of a prepaid proxy is
+// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`); while it
+// cannot be read yet the proxy is reported usable with reason
+// `BALANCE_UNAVAILABLE`, so callers can fail open.
+func (o *ConnectProxy) Quota(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyQuotaResponse, error) {
+	return o.c.api.Connect.Proxies.Quota(ctx, o.id, opts...)
+}
+
+// Moves the proxy to another exit of its pool, so its exit IP changes. It never
+// lands on an exit the proxy used within the pool's rotation window. Credentials,
+// country and type stay the same. Only proxies on a pool with a rotation limit can
+// rotate (409 otherwise); rotations are counted per owner per pool over a rolling
+// window, and past the limit the call answers 429 with Retry-After. `moved`: the
+// proxy uses the new exit now. `acquiring`: the new exit is being set up and the
+// proxy switches to it once it is ready, meanwhile it keeps its current exit.
+func (o *ConnectProxy) Rotate(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyRotateResponse, error) {
+	return o.c.api.Connect.Proxies.Rotate(ctx, o.id, opts...)
 }
 
 // ConnectUser is a handle to one ConnectUser.
