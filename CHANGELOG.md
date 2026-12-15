@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.7.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.6.0...v6.7.0) (2026-12-15)
+
+
+### Features
+
+* **sdk:** proxy quota and rotate ([6533031](https://github.com/droidrun/mobilerun-sdk-go/commit/6533031577d71657a919def07658382ec682e223))
+
+
+### Chores
+
+* **contract:** sync openapi.json ([6daef04](https://github.com/droidrun/mobilerun-sdk-go/commit/6daef048fa0d24bdb95c1bf70a8175d134b130f3))
+* **sdk:** unmap number bindings ([337766a](https://github.com/droidrun/mobilerun-sdk-go/commit/337766a824962b87c7740587e1dd08889ccae03f))
+
 ## [6.6.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.5.0...v6.6.0) (2026-12-11)
 
 
