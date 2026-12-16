@@ -478,18 +478,6 @@ Methods:
 - <code title="post /devices/{deviceId}/number">client.Devices.Number.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberService.Bind">Bind</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>, deviceID <a href="https://pkg.go.dev/builtin#string">string</a>, params <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindParams">DeviceNumberBindParams</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindResponse">DeviceNumberBindResponse</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
 - <code title="delete /devices/{deviceId}/number">client.Devices.Number.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberService.Unbind">Unbind</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>, deviceID <a href="https://pkg.go.dev/builtin#string">string</a>, body <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberUnbindParams">DeviceNumberUnbindParams</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberUnbindResponse">DeviceNumberUnbindResponse</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
 
-## NumberBindings
-
-Response Types:
-
-- <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingListResponse">DeviceNumberBindingListResponse</a>
-- <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingListCandidatesResponse">DeviceNumberBindingListCandidatesResponse</a>
-
-Methods:
-
-- <code title="get /devices/number-bindings">client.Devices.NumberBindings.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingService.List">List</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingListResponse">DeviceNumberBindingListResponse</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
-- <code title="get /devices/number-bindings/candidates">client.Devices.NumberBindings.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingService.ListCandidates">ListCandidates</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#DeviceNumberBindingListCandidatesResponse">DeviceNumberBindingListCandidatesResponse</a>, <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
-
 # StreamTokens
 
 Response Types:
