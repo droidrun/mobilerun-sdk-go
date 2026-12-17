@@ -298,12 +298,14 @@ func (m *CredentialPackageManager) String() string {
 	return objectString("CredentialPackageManager", nil)
 }
 
-// Returns all credentials stored under the given `packageName`. Each credential
-// includes its name, secret path, and the list of fields it holds.
+// By default, returns all credentials in this package with native values. Filter
+// by credentialName and optionally fieldType. Unknown names return an empty list.
+// Linked credentials always have empty fields. Use values=false to list native
+// fields without values.
 //
 // Get fetches one CredentialPackage and returns its handle.
-func (m *CredentialPackageManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*CredentialPackage, error) {
-	res, err := m.c.api.Credentials.Packages.List(ctx, id, opts...)
+func (m *CredentialPackageManager) Get(ctx context.Context, id string, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*CredentialPackage, error) {
+	res, err := m.c.api.Credentials.Packages.List(ctx, id, params, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -397,15 +399,17 @@ func (m *CredentialManager) New(ctx context.Context, params mobilerun.Credential
 	return o, nil
 }
 
-// Returns all credentials stored under the given `packageName`. Each credential
-// includes its name, secret path, and the list of fields it holds.
+// By default, returns all credentials in this package with native values. Filter
+// by credentialName and optionally fieldType. Unknown names return an empty list.
+// Linked credentials always have empty fields. Use values=false to list native
+// fields without values.
 //
 // List returns the first page of Credential handles; ListAutoPaging iterates every
 // page.
-func (m *CredentialManager) List(ctx context.Context, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
+func (m *CredentialManager) List(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 	load := func() (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 		pageOpts := opts
-		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, pageOpts...)
+		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, params, pageOpts...)
 		if err != nil {
 			return nil, err
 		}
@@ -419,8 +423,8 @@ func (m *CredentialManager) List(ctx context.Context, opts ...option.RequestOpti
 }
 
 // ListAutoPaging iterates the Credential handles of every page.
-func (m *CredentialManager) ListAutoPaging(ctx context.Context, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
-	page, err := m.List(ctx, opts...)
+func (m *CredentialManager) ListAutoPaging(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
+	page, err := m.List(ctx, params, opts...)
 	return newObjectAutoPager(page, err)
 }
 
@@ -3106,7 +3110,8 @@ func (o *App) DisplayName() string { return resultString(o.state.field("displayN
 // Platform reads platform. It reads the last response without making a request.
 func (o *App) Platform() string { return resultString(o.state.field("platform")) }
 
-// Deletes an uploaded app by ID. Removes its files and metadata.
+// Deletes your uploads for this app. Keeps available Store versions in your
+// library. If you have no uploads, nothing changes.
 func (o *App) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.AppDeleteResponse, error) {
 	return o.c.api.Apps.Delete(ctx, o.id, opts...)
 }
@@ -3174,8 +3179,8 @@ func (o *CredentialPackage) Close(ctx context.Context, opts ...option.RequestOpt
 }
 
 // Refresh fetches the object and updates Info.
-func (o *CredentialPackage) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
-	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, opts...)
+func (o *CredentialPackage) Refresh(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
+	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, params, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -5280,9 +5285,9 @@ func (o *ConnectProxy) Ping(ctx context.Context, opts ...option.RequestOption) (
 // Answers whether new connections through the proxy are allowed right now, by the
 // same check the gateway applies to a SOCKS5 connection. A proxy that is not
 // billed by prepaid traffic is always usable. The balance of a prepaid proxy is
-// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`); while it
-// cannot be read yet the proxy is reported usable with reason
-// `BALANCE_UNAVAILABLE`, so callers can fail open.
+// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`). When the
+// balance cannot be read, the quota endpoint returns `usable: true` with
+// `BALANCE_UNAVAILABLE`. The gateway may still refuse the connection.
 func (o *ConnectProxy) Quota(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyQuotaResponse, error) {
 	return o.c.api.Connect.Proxies.Quota(ctx, o.id, opts...)
 }
