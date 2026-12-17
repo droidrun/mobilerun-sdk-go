@@ -61,16 +61,18 @@ func (r *StreamTokenService) Delete(ctx context.Context, id string, opts ...opti
 }
 
 type StreamTokenCreateResponse struct {
-	ExpiresAt time.Time `json:"expiresAt" api:"required" format:"date-time"`
-	Key       string    `json:"key" api:"required"`
-	KeyID     string    `json:"keyId" api:"required"`
+	AllowedOrigins []string  `json:"allowedOrigins" api:"required"`
+	ExpiresAt      time.Time `json:"expiresAt" api:"required" format:"date-time"`
+	Key            string    `json:"key" api:"required"`
+	KeyID          string    `json:"keyId" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ExpiresAt   respjson.Field
-		Key         respjson.Field
-		KeyID       respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		AllowedOrigins respjson.Field
+		ExpiresAt      respjson.Field
+		Key            respjson.Field
+		KeyID          respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
 	} `json:"-"`
 }
 
