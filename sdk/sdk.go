@@ -2343,10 +2343,8 @@ func (m *RoutineManager) ListAutoPaging(ctx context.Context, params mobilerun.Ro
 	return newObjectAutoPager(page, err)
 }
 
-// Returns the environment routine limit and remaining capacity for this owner and
-// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
-// use unassigned) for the unassigned bucket. This is advisory; create and clone
-// enforce admission under a bucket lock.
+// Counts enabled routines of the owner against the plan's `routines` grant.
+// Advisory; the write path decides.
 func (m *RoutineManager) Capacity(ctx context.Context, params mobilerun.RoutineCapacityParams, opts ...option.RequestOption) (*mobilerun.RoutineCapacityResponse, error) {
 	return m.c.api.Routines.Capacity(ctx, params, opts...)
 }
@@ -2472,8 +2470,9 @@ func (m *RoutineRunManager) ListAutoPaging(ctx context.Context, params mobilerun
 }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId` (one or more
-// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
+// and a `from`/`to` time range. Set `interval=day` with `timezone` to add an
+// ordered, zero-filled daily `series`.
 func (m *RoutineRunManager) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
 	return m.c.api.Routines.Runs.Metrics(ctx, params, opts...)
 }
@@ -6744,8 +6743,9 @@ func newRoutineRuns(o *Routine) *RoutineRuns {
 func (n *RoutineRuns) String() string { return objectString("RoutineRuns", nil) }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId` (one or more
-// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
+// and a `from`/`to` time range. Set `interval=day` with `timezone` to add an
+// ordered, zero-filled daily `series`.
 //
 // The object layer sets flowId; values for it in params are replaced.
 func (n *RoutineRuns) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
@@ -7081,15 +7081,6 @@ func (o *RoutineRun) Wait(ctx context.Context, opts ...option.RequestOption) (*m
 		return res, done, err
 	}
 	return waitFor(ctx, durationOr(controls.waitTimeout, 600000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
-}
-
-// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
-// captured during this execution. Owner-gated: 404 if the execution or the
-// screenshot does not belong to the caller.
-//
-// The object layer sets executionId; values for it in params are replaced.
-func (o *RoutineRun) Screenshot(ctx context.Context, screenshotID string, opts ...option.RequestOption) error {
-	return o.c.api.Routines.Runs.Screenshot(ctx, screenshotID, mobilerun.RoutineRunScreenshotParams{ExecutionID: o.id}, opts...)
 }
 
 // Stops the execution between steps and marks it cancelled. Idempotent-ish:

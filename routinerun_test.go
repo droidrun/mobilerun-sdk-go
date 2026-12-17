@@ -69,7 +69,7 @@ func TestRoutineRunListWithOptionalParams(t *testing.T) {
 		PageSize:         mobilerun.Int(1),
 		PerFlow:          mobilerun.Int(1),
 		Search:           mobilerun.String("x"),
-		Status:           mobilerun.RoutineRunListParamsStatusPending,
+		Status:           []string{"pending"},
 		To:               mobilerun.Time(time.Now()),
 		TriggerID:        mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
@@ -121,38 +121,11 @@ func TestRoutineRunMetricsWithOptionalParams(t *testing.T) {
 	_, err := client.Routines.Runs.Metrics(context.TODO(), mobilerun.RoutineRunMetricsParams{
 		FlowID:    mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		From:      mobilerun.Time(time.Now()),
+		Interval:  mobilerun.RoutineRunMetricsParamsIntervalDay,
+		Timezone:  mobilerun.String("timezone"),
 		To:        mobilerun.Time(time.Now()),
 		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
-	if err != nil {
-		var apierr *mobilerun.Error
-		if errors.As(err, &apierr) {
-			t.Log(string(apierr.DumpRequest(true)))
-		}
-		t.Fatalf("err should be nil: %s", err.Error())
-	}
-}
-
-func TestRoutineRunScreenshot(t *testing.T) {
-	t.Skip("Mock server tests are disabled")
-	baseURL := "http://localhost:4010"
-	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
-		baseURL = envURL
-	}
-	if !testutil.CheckTestServer(t, baseURL) {
-		return
-	}
-	client := mobilerun.NewClient(
-		option.WithBaseURL(baseURL),
-		option.WithAPIKey("My API Key"),
-	)
-	err := client.Routines.Runs.Screenshot(
-		context.TODO(),
-		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
-		mobilerun.RoutineRunScreenshotParams{
-			ExecutionID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
-		},
-	)
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {
