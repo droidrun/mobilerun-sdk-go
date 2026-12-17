@@ -13,7 +13,7 @@ import (
 	"github.com/droidrun/mobilerun-sdk-go/v6/option"
 )
 
-func TestRoutineDocumentNewWithOptionalParams(t *testing.T) {
+func TestRoutineDocumentNew(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -27,7 +27,47 @@ func TestRoutineDocumentNewWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Routines.Document.New(context.TODO(), mobilerun.RoutineDocumentNewParams{
-		Document: map[string]any{},
+		Document: map[string]any{
+			"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
+			"name":    "Save a note as a file",
+			"on": map[string]any{
+				"custom": map[string]any{
+					"inputs": map[string]any{
+						"properties": map[string]any{
+							"text": map[string]any{
+								"type": "string",
+							},
+						},
+						"required": []string{
+							"text",
+						},
+						"type": "object",
+					},
+				},
+			},
+			"steps": []any{
+				map[string]any{
+					"id":   "save",
+					"uses": "files.upload",
+					"with": map[string]any{
+						"content":  "{{event.payload.text}}",
+						"filename": "note.txt",
+						"mimeType": "text/plain",
+					},
+				},
+				map[string]any{
+					"id":   "notify",
+					"uses": "webhooks.send",
+					"with": map[string]any{
+						"data": map[string]any{
+							"fileId": "{{steps.save.body.fileId}}",
+						},
+						"endpointId": "00000000-0000-0000-0000-000000000000",
+					},
+				},
+			},
+			"version": 1,
+		},
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
@@ -61,7 +101,7 @@ func TestRoutineDocumentGet(t *testing.T) {
 	}
 }
 
-func TestRoutineDocumentReplaceWithOptionalParams(t *testing.T) {
+func TestRoutineDocumentReplace(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -78,7 +118,47 @@ func TestRoutineDocumentReplaceWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 		mobilerun.RoutineDocumentReplaceParams{
-			Document: map[string]any{},
+			Document: map[string]any{
+				"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
+				"name":    "Save a note as a file",
+				"on": map[string]any{
+					"custom": map[string]any{
+						"inputs": map[string]any{
+							"properties": map[string]any{
+								"text": map[string]any{
+									"type": "string",
+								},
+							},
+							"required": []string{
+								"text",
+							},
+							"type": "object",
+						},
+					},
+				},
+				"steps": []any{
+					map[string]any{
+						"id":   "save",
+						"uses": "files.upload",
+						"with": map[string]any{
+							"content":  "{{event.payload.text}}",
+							"filename": "note.txt",
+							"mimeType": "text/plain",
+						},
+					},
+					map[string]any{
+						"id":   "notify",
+						"uses": "webhooks.send",
+						"with": map[string]any{
+							"data": map[string]any{
+								"fileId": "{{steps.save.body.fileId}}",
+							},
+							"endpointId": "00000000-0000-0000-0000-000000000000",
+						},
+					},
+				},
+				"version": 1,
+			},
 		},
 	)
 	if err != nil {
@@ -115,7 +195,7 @@ func TestRoutineDocumentSchemaWithOptionalParams(t *testing.T) {
 	}
 }
 
-func TestRoutineDocumentValidateWithOptionalParams(t *testing.T) {
+func TestRoutineDocumentValidate(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -129,7 +209,47 @@ func TestRoutineDocumentValidateWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Routines.Document.Validate(context.TODO(), mobilerun.RoutineDocumentValidateParams{
-		Document: map[string]any{},
+		Document: map[string]any{
+			"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
+			"name":    "Save a note as a file",
+			"on": map[string]any{
+				"custom": map[string]any{
+					"inputs": map[string]any{
+						"properties": map[string]any{
+							"text": map[string]any{
+								"type": "string",
+							},
+						},
+						"required": []string{
+							"text",
+						},
+						"type": "object",
+					},
+				},
+			},
+			"steps": []any{
+				map[string]any{
+					"id":   "save",
+					"uses": "files.upload",
+					"with": map[string]any{
+						"content":  "{{event.payload.text}}",
+						"filename": "note.txt",
+						"mimeType": "text/plain",
+					},
+				},
+				map[string]any{
+					"id":   "notify",
+					"uses": "webhooks.send",
+					"with": map[string]any{
+						"data": map[string]any{
+							"fileId": "{{steps.save.body.fileId}}",
+						},
+						"endpointId": "00000000-0000-0000-0000-000000000000",
+					},
+				},
+			},
+			"version": 1,
+		},
 	})
 	if err != nil {
 		var apierr *mobilerun.Error

@@ -358,8 +358,12 @@ func (r RoutineFileListParams) URLQuery() (v url.Values, err error) {
 }
 
 type RoutineFileDeleteManyParams struct {
+	// Delete the files saved by this run. Send exactly one of `folder` or
+	// `executionId`.
 	ExecutionID param.Opt[string] `query:"executionId,omitzero" format:"uuid" json:"-"`
-	Folder      param.Opt[string] `query:"folder,omitzero" json:"-"`
+	// Delete the files of this exact folder. Send exactly one of `folder` or
+	// `executionId`.
+	Folder param.Opt[string] `query:"folder,omitzero" json:"-"`
 	paramObj
 }
 

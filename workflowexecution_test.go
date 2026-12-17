@@ -69,7 +69,7 @@ func TestWorkflowExecutionListWithOptionalParams(t *testing.T) {
 		PageSize:         mobilerun.Int(1),
 		PerFlow:          mobilerun.Int(1),
 		Search:           mobilerun.String("x"),
-		Status:           mobilerun.WorkflowExecutionListParamsStatusPending,
+		Status:           []string{"pending"},
 		To:               mobilerun.Time(time.Now()),
 		TriggerID:        mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
@@ -121,6 +121,8 @@ func TestWorkflowExecutionGetMetricsWithOptionalParams(t *testing.T) {
 	_, err := client.Workflows.Executions.GetMetrics(context.TODO(), mobilerun.WorkflowExecutionGetMetricsParams{
 		FlowID:    mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		From:      mobilerun.Time(time.Now()),
+		Interval:  mobilerun.WorkflowExecutionGetMetricsParamsIntervalDay,
+		Timezone:  mobilerun.String("timezone"),
 		To:        mobilerun.Time(time.Now()),
 		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})

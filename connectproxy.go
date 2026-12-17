@@ -200,9 +200,9 @@ func (r *ConnectProxyService) Ping(ctx context.Context, id string, opts ...optio
 // Answers whether new connections through the proxy are allowed right now, by the
 // same check the gateway applies to a SOCKS5 connection. A proxy that is not
 // billed by prepaid traffic is always usable. The balance of a prepaid proxy is
-// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`); while it
-// cannot be read yet the proxy is reported usable with reason
-// `BALANCE_UNAVAILABLE`, so callers can fail open.
+// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`). When the
+// balance cannot be read, the quota endpoint returns `usable: true` with
+// `BALANCE_UNAVAILABLE`. The gateway may still refuse the connection.
 func (r *ConnectProxyService) Quota(ctx context.Context, id string, opts ...option.RequestOption) (res *ConnectProxyQuotaResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if id == "" {
@@ -753,8 +753,9 @@ func (r *ConnectProxyPingResponseLatency) UnmarshalJSON(data []byte) error {
 // Whether a proxy can take new connections, and why not.
 type ConnectProxyQuotaResponse struct {
 	// `TRAFFIC_EXHAUSTED`: the prepaid traffic is used up (`usable` is false).
-	// `BALANCE_UNAVAILABLE`: the balance cannot be read yet; the proxy is reported
-	// usable. `null`: nothing to report.
+	// `BALANCE_UNAVAILABLE`: the balance cannot be read; the quota endpoint reports
+	// the proxy usable, but the gateway may still refuse the connection. `null`:
+	// nothing to report.
 	//
 	// Any of "TRAFFIC_EXHAUSTED", "BALANCE_UNAVAILABLE".
 	Reason ConnectProxyQuotaResponseReason `json:"reason" api:"required"`
@@ -776,8 +777,9 @@ func (r *ConnectProxyQuotaResponse) UnmarshalJSON(data []byte) error {
 }
 
 // `TRAFFIC_EXHAUSTED`: the prepaid traffic is used up (`usable` is false).
-// `BALANCE_UNAVAILABLE`: the balance cannot be read yet; the proxy is reported
-// usable. `null`: nothing to report.
+// `BALANCE_UNAVAILABLE`: the balance cannot be read; the quota endpoint reports
+// the proxy usable, but the gateway may still refuse the connection. `null`:
+// nothing to report.
 type ConnectProxyQuotaResponseReason string
 
 const (
