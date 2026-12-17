@@ -431,14 +431,12 @@ func (m *CredentialManager) PackageName() string { return m.packageName }
 type DeviceManager struct {
 	c *clientRef
 
-	IdleTimeout    *DeviceManagerIdleTimeout
-	NumberBindings *DeviceManagerNumberBindings
+	IdleTimeout *DeviceManagerIdleTimeout
 }
 
 func newDeviceManager(c *clientRef) *DeviceManager {
 	m := &DeviceManager{c: c}
 	m.IdleTimeout = newDeviceManagerIdleTimeout(m)
-	m.NumberBindings = newDeviceManagerNumberBindings(m)
 	return m
 }
 
@@ -588,31 +586,6 @@ func (n *DeviceManagerIdleTimeout) Get(ctx context.Context, opts ...option.Reque
 func (n *DeviceManagerIdleTimeout) Update(ctx context.Context, params mobilerun.DeviceIdleTimeoutUpdateParams, opts ...option.RequestOption) (*mobilerun.DeviceIdleTimeoutUpdateResponse, error) {
 	m := n.m
 	return m.c.api.Devices.IdleTimeout.Update(ctx, params, opts...)
-}
-
-// DeviceManagerNumberBindings groups the number_bindings methods of a DeviceManager.
-type DeviceManagerNumberBindings struct {
-	m *DeviceManager
-}
-
-func newDeviceManagerNumberBindings(m *DeviceManager) *DeviceManagerNumberBindings {
-	n := &DeviceManagerNumberBindings{m: m}
-
-	return n
-}
-
-func (n *DeviceManagerNumberBindings) String() string {
-	return objectString("DeviceManagerNumberBindings", nil)
-}
-
-func (n *DeviceManagerNumberBindings) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.DeviceNumberBindingListResponse, error) {
-	m := n.m
-	return m.c.api.Devices.NumberBindings.List(ctx, opts...)
-}
-
-func (n *DeviceManagerNumberBindings) ListCandidates(ctx context.Context, opts ...option.RequestOption) (*mobilerun.DeviceNumberBindingListCandidatesResponse, error) {
-	m := n.m
-	return m.c.api.Devices.NumberBindings.ListCandidates(ctx, opts...)
 }
 
 // SavedScreenshotManager creates, fetches and lists SavedScreenshot handles.

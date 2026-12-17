@@ -52,7 +52,6 @@ type DeviceService struct {
 	Recordings      DeviceRecordingService
 	TrafficSessions DeviceTrafficSessionService
 	Number          DeviceNumberService
-	NumberBindings  DeviceNumberBindingService
 }
 
 // NewDeviceService generates a new service that applies the given options to each
@@ -83,7 +82,6 @@ func NewDeviceService(opts ...option.RequestOption) (r DeviceService) {
 	r.Recordings = NewDeviceRecordingService(opts...)
 	r.TrafficSessions = NewDeviceTrafficSessionService(opts...)
 	r.Number = NewDeviceNumberService(opts...)
-	r.NumberBindings = NewDeviceNumberBindingService(opts...)
 	return
 }
 
