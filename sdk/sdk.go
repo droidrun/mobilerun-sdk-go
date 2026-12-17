@@ -298,12 +298,14 @@ func (m *CredentialPackageManager) String() string {
 	return objectString("CredentialPackageManager", nil)
 }
 
-// Returns all credentials stored under the given `packageName`. Each credential
-// includes its name, secret path, and the list of fields it holds.
+// By default, returns all credentials in this package with native values. Filter
+// by credentialName and optionally fieldType. Unknown names return an empty list.
+// Linked credentials always have empty fields. Use values=false to list native
+// fields without values.
 //
 // Get fetches one CredentialPackage and returns its handle.
-func (m *CredentialPackageManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*CredentialPackage, error) {
-	res, err := m.c.api.Credentials.Packages.List(ctx, id, opts...)
+func (m *CredentialPackageManager) Get(ctx context.Context, id string, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*CredentialPackage, error) {
+	res, err := m.c.api.Credentials.Packages.List(ctx, id, params, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -397,15 +399,17 @@ func (m *CredentialManager) New(ctx context.Context, params mobilerun.Credential
 	return o, nil
 }
 
-// Returns all credentials stored under the given `packageName`. Each credential
-// includes its name, secret path, and the list of fields it holds.
+// By default, returns all credentials in this package with native values. Filter
+// by credentialName and optionally fieldType. Unknown names return an empty list.
+// Linked credentials always have empty fields. Use values=false to list native
+// fields without values.
 //
 // List returns the first page of Credential handles; ListAutoPaging iterates every
 // page.
-func (m *CredentialManager) List(ctx context.Context, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
+func (m *CredentialManager) List(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 	load := func() (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 		pageOpts := opts
-		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, pageOpts...)
+		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, params, pageOpts...)
 		if err != nil {
 			return nil, err
 		}
@@ -419,8 +423,8 @@ func (m *CredentialManager) List(ctx context.Context, opts ...option.RequestOpti
 }
 
 // ListAutoPaging iterates the Credential handles of every page.
-func (m *CredentialManager) ListAutoPaging(ctx context.Context, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
-	page, err := m.List(ctx, opts...)
+func (m *CredentialManager) ListAutoPaging(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
+	page, err := m.List(ctx, params, opts...)
 	return newObjectAutoPager(page, err)
 }
 
@@ -431,14 +435,12 @@ func (m *CredentialManager) PackageName() string { return m.packageName }
 type DeviceManager struct {
 	c *clientRef
 
-	IdleTimeout    *DeviceManagerIdleTimeout
-	NumberBindings *DeviceManagerNumberBindings
+	IdleTimeout *DeviceManagerIdleTimeout
 }
 
 func newDeviceManager(c *clientRef) *DeviceManager {
 	m := &DeviceManager{c: c}
 	m.IdleTimeout = newDeviceManagerIdleTimeout(m)
-	m.NumberBindings = newDeviceManagerNumberBindings(m)
 	return m
 }
 
@@ -588,31 +590,6 @@ func (n *DeviceManagerIdleTimeout) Get(ctx context.Context, opts ...option.Reque
 func (n *DeviceManagerIdleTimeout) Update(ctx context.Context, params mobilerun.DeviceIdleTimeoutUpdateParams, opts ...option.RequestOption) (*mobilerun.DeviceIdleTimeoutUpdateResponse, error) {
 	m := n.m
 	return m.c.api.Devices.IdleTimeout.Update(ctx, params, opts...)
-}
-
-// DeviceManagerNumberBindings groups the number_bindings methods of a DeviceManager.
-type DeviceManagerNumberBindings struct {
-	m *DeviceManager
-}
-
-func newDeviceManagerNumberBindings(m *DeviceManager) *DeviceManagerNumberBindings {
-	n := &DeviceManagerNumberBindings{m: m}
-
-	return n
-}
-
-func (n *DeviceManagerNumberBindings) String() string {
-	return objectString("DeviceManagerNumberBindings", nil)
-}
-
-func (n *DeviceManagerNumberBindings) List(ctx context.Context, opts ...option.RequestOption) (*mobilerun.DeviceNumberBindingListResponse, error) {
-	m := n.m
-	return m.c.api.Devices.NumberBindings.List(ctx, opts...)
-}
-
-func (n *DeviceManagerNumberBindings) ListCandidates(ctx context.Context, opts ...option.RequestOption) (*mobilerun.DeviceNumberBindingListCandidatesResponse, error) {
-	m := n.m
-	return m.c.api.Devices.NumberBindings.ListCandidates(ctx, opts...)
 }
 
 // SavedScreenshotManager creates, fetches and lists SavedScreenshot handles.
@@ -3201,8 +3178,8 @@ func (o *CredentialPackage) Close(ctx context.Context, opts ...option.RequestOpt
 }
 
 // Refresh fetches the object and updates Info.
-func (o *CredentialPackage) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
-	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, opts...)
+func (o *CredentialPackage) Refresh(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
+	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, params, opts...)
 	if err != nil {
 		return nil, err
 	}
