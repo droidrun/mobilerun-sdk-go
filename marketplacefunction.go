@@ -97,23 +97,26 @@ type MarketplaceFunctionGetResponseData struct {
 	Installed bool                                        `json:"installed" api:"required"`
 	Publisher MarketplaceFunctionGetResponseDataPublisher `json:"publisher" api:"required"`
 	Slug      string                                      `json:"slug" api:"required"`
-	Summary   string                                      `json:"summary" api:"required"`
-	Title     string                                      `json:"title" api:"required"`
-	Version   MarketplaceFunctionGetResponseDataVersion   `json:"version" api:"required"`
+	// Extra function minutes charged once per succeeded run; null = no fee.
+	SuccessFeeMinutes float64                                   `json:"successFeeMinutes" api:"required"`
+	Summary           string                                    `json:"summary" api:"required"`
+	Title             string                                    `json:"title" api:"required"`
+	Version           MarketplaceFunctionGetResponseDataVersion `json:"version" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Access      respjson.Field
-		Category    respjson.Field
-		Description respjson.Field
-		Icon        respjson.Field
-		Installed   respjson.Field
-		Publisher   respjson.Field
-		Slug        respjson.Field
-		Summary     respjson.Field
-		Title       respjson.Field
-		Version     respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		Access            respjson.Field
+		Category          respjson.Field
+		Description       respjson.Field
+		Icon              respjson.Field
+		Installed         respjson.Field
+		Publisher         respjson.Field
+		Slug              respjson.Field
+		SuccessFeeMinutes respjson.Field
+		Summary           respjson.Field
+		Title             respjson.Field
+		Version           respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
 	} `json:"-"`
 }
 
@@ -346,23 +349,26 @@ type MarketplaceFunctionListResponseDataItem struct {
 	Installed bool                                             `json:"installed" api:"required"`
 	Publisher MarketplaceFunctionListResponseDataItemPublisher `json:"publisher" api:"required"`
 	Slug      string                                           `json:"slug" api:"required"`
-	Summary   string                                           `json:"summary" api:"required"`
-	Title     string                                           `json:"title" api:"required"`
-	Version   MarketplaceFunctionListResponseDataItemVersion   `json:"version" api:"required"`
+	// Extra function minutes charged once per succeeded run; null = no fee.
+	SuccessFeeMinutes float64                                        `json:"successFeeMinutes" api:"required"`
+	Summary           string                                         `json:"summary" api:"required"`
+	Title             string                                         `json:"title" api:"required"`
+	Version           MarketplaceFunctionListResponseDataItemVersion `json:"version" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Access      respjson.Field
-		Category    respjson.Field
-		Description respjson.Field
-		Icon        respjson.Field
-		Installed   respjson.Field
-		Publisher   respjson.Field
-		Slug        respjson.Field
-		Summary     respjson.Field
-		Title       respjson.Field
-		Version     respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		Access            respjson.Field
+		Category          respjson.Field
+		Description       respjson.Field
+		Icon              respjson.Field
+		Installed         respjson.Field
+		Publisher         respjson.Field
+		Slug              respjson.Field
+		SuccessFeeMinutes respjson.Field
+		Summary           respjson.Field
+		Title             respjson.Field
+		Version           respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
 	} `json:"-"`
 }
 

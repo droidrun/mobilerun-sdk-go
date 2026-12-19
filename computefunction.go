@@ -497,7 +497,8 @@ type FunctionVersionRequires struct {
 	AI bool `json:"ai"`
 	// Label of the mailbox the function binds with binding(label=...); absent when it
 	// takes the owner's only mailbox or uses none.
-	MailboxLabel string `json:"mailboxLabel"`
+	MailboxLabel string                             `json:"mailboxLabel"`
+	Slots        []FunctionVersionRequiresSlotUnion `json:"slots"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Credentials  respjson.Field
@@ -507,6 +508,7 @@ type FunctionVersionRequires struct {
 		Tasks        respjson.Field
 		AI           respjson.Field
 		MailboxLabel respjson.Field
+		Slots        respjson.Field
 		ExtraFields  map[string]respjson.Field
 		raw          string
 	} `json:"-"`
@@ -515,6 +517,142 @@ type FunctionVersionRequires struct {
 // Returns the unmodified JSON received from the API
 func (r FunctionVersionRequires) RawJSON() string { return r.JSON.raw }
 func (r *FunctionVersionRequires) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// FunctionVersionRequiresSlotUnion contains all possible properties and values
+// from [FunctionVersionRequiresSlotObject], [FunctionVersionRequiresSlotObject2],
+// [FunctionVersionRequiresSlotObject3], [FunctionVersionRequiresSlotObject4].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type FunctionVersionRequiresSlotUnion struct {
+	Kind    string `json:"kind"`
+	Many    bool   `json:"many"`
+	Name    string `json:"name"`
+	Package string `json:"package"`
+	JSON    struct {
+		Kind    respjson.Field
+		Many    respjson.Field
+		Name    respjson.Field
+		Package respjson.Field
+		raw     string
+	} `json:"-"`
+}
+
+func (u FunctionVersionRequiresSlotUnion) AsFunctionVersionRequiresSlotObject() (v FunctionVersionRequiresSlotObject) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u FunctionVersionRequiresSlotUnion) AsFunctionVersionRequiresSlotObject2() (v FunctionVersionRequiresSlotObject2) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u FunctionVersionRequiresSlotUnion) AsFunctionVersionRequiresSlotObject3() (v FunctionVersionRequiresSlotObject3) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u FunctionVersionRequiresSlotUnion) AsFunctionVersionRequiresSlotObject4() (v FunctionVersionRequiresSlotObject4) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u FunctionVersionRequiresSlotUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *FunctionVersionRequiresSlotUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionVersionRequiresSlotObject struct {
+	// Any of "mailbox".
+	Kind string `json:"kind" api:"required"`
+	Many bool   `json:"many" api:"required"`
+	Name string `json:"name" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Kind        respjson.Field
+		Many        respjson.Field
+		Name        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionRequiresSlotObject) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionRequiresSlotObject) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionVersionRequiresSlotObject2 struct {
+	// Any of "mailboxes".
+	Kind string `json:"kind" api:"required"`
+	// Any of false.
+	Many bool   `json:"many" api:"required"`
+	Name string `json:"name" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Kind        respjson.Field
+		Many        respjson.Field
+		Name        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionRequiresSlotObject2) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionRequiresSlotObject2) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionVersionRequiresSlotObject3 struct {
+	// Any of "credential".
+	Kind    string `json:"kind" api:"required"`
+	Many    bool   `json:"many" api:"required"`
+	Name    string `json:"name" api:"required"`
+	Package string `json:"package" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Kind        respjson.Field
+		Many        respjson.Field
+		Name        respjson.Field
+		Package     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionRequiresSlotObject3) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionRequiresSlotObject3) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type FunctionVersionRequiresSlotObject4 struct {
+	// Any of "credentials".
+	Kind string `json:"kind" api:"required"`
+	// Any of false.
+	Many    bool   `json:"many" api:"required"`
+	Name    string `json:"name" api:"required"`
+	Package string `json:"package" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Kind        respjson.Field
+		Many        respjson.Field
+		Name        respjson.Field
+		Package     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r FunctionVersionRequiresSlotObject4) RawJSON() string { return r.JSON.raw }
+func (r *FunctionVersionRequiresSlotObject4) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 

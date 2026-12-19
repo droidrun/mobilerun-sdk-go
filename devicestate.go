@@ -107,6 +107,7 @@ type A11YNode struct {
 	ResourceID         string                 `json:"resourceId" api:"required"`
 	Text               string                 `json:"text" api:"required"`
 	Hint               string                 `json:"hint"`
+	IsEditable         bool                   `json:"isEditable"`
 	IsVisibleToUser    bool                   `json:"isVisibleToUser"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -128,6 +129,7 @@ type A11YNode struct {
 		ResourceID         respjson.Field
 		Text               respjson.Field
 		Hint               respjson.Field
+		IsEditable         respjson.Field
 		IsVisibleToUser    respjson.Field
 		ExtraFields        map[string]respjson.Field
 		raw                string

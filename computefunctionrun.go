@@ -119,7 +119,8 @@ type ComputeFunctionRunNewParams struct {
 	// Omitted: 300 s.
 	TimeoutS param.Opt[int64] `json:"timeoutS,omitzero"`
 	// Seconds the reply waits for the run to end; 202 when it is still running.
-	WaitS param.Opt[int64] `json:"waitS,omitzero"`
+	WaitS    param.Opt[int64]                                   `json:"waitS,omitzero"`
+	Bindings map[string]ComputeFunctionRunNewParamsBindingUnion `json:"bindings,omitzero"`
 	// Latest selects the newest ready version of the function; a number pins a
 	// version.
 	Version ComputeFunctionRunNewParamsVersionUnion `json:"version,omitzero"`
@@ -132,6 +133,22 @@ func (r ComputeFunctionRunNewParams) MarshalJSON() (data []byte, err error) {
 }
 func (r *ComputeFunctionRunNewParams) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type ComputeFunctionRunNewParamsBindingUnion struct {
+	OfString      param.Opt[string] `json:",omitzero,inline"`
+	OfStringArray []string          `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u ComputeFunctionRunNewParamsBindingUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfString, u.OfStringArray)
+}
+func (u *ComputeFunctionRunNewParamsBindingUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
 }
 
 // Only one field can be non-zero.
