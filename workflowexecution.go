@@ -27,8 +27,7 @@ import (
 // automatically. You should not instantiate this service directly, and instead use
 // the [NewWorkflowExecutionService] method instead.
 type WorkflowExecutionService struct {
-	options     []option.RequestOption
-	Screenshots WorkflowExecutionScreenshotService
+	options []option.RequestOption
 }
 
 // NewWorkflowExecutionService generates a new service that applies the given
@@ -37,7 +36,6 @@ type WorkflowExecutionService struct {
 func NewWorkflowExecutionService(opts ...option.RequestOption) (r WorkflowExecutionService) {
 	r = WorkflowExecutionService{}
 	r.options = opts
-	r.Screenshots = NewWorkflowExecutionScreenshotService(opts...)
 	return
 }
 
@@ -194,8 +192,7 @@ type WorkflowExecutionGetResponseData struct {
 	Repair     WorkflowExecutionGetResponseDataRepair      `json:"repair" api:"required"`
 	// Deprecated: use artifacts. Compatibility projection of legacy screenshots and
 	// screenshot artifacts, ordered by seq. Use artifacts for File metadata. Image
-	// bytes are never returned here — fetch a fresh signed URL via GET
-	// /executions/{id}/screenshots/{screenshotId}.
+	// bytes are never returned here.
 	//
 	// Deprecated: deprecated
 	Screenshots []WorkflowExecutionGetResponseDataScreenshot `json:"screenshots" api:"required"`
@@ -291,9 +288,7 @@ type WorkflowExecutionGetResponseDataArtifact struct {
 	// The producer's role for the file: `output`, `screenshot`, `recording` or `log`.
 	// A kind added later is returned as it came.
 	Kind string `json:"kind" api:"required"`
-	// Legacy screenshot id; image via GET
-	// /executions/{executionId}/screenshots/{screenshotId}. Null for every files-api
-	// artifact.
+	// Legacy screenshot id. Null for every files-api artifact.
 	ScreenshotID string `json:"screenshotId" api:"required" format:"uuid"`
 	// The step that produced the file; null when that step has no stored row.
 	StepID string `json:"stepId" api:"required" format:"uuid"`

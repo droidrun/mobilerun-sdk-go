@@ -109,25 +109,6 @@ func (r *RoutineRunService) Metrics(ctx context.Context, query RoutineRunMetrics
 	return res, err
 }
 
-// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
-// captured during this execution. Owner-gated: 404 if the execution or the
-// screenshot does not belong to the caller.
-func (r *RoutineRunService) Screenshot(ctx context.Context, screenshotID string, query RoutineRunScreenshotParams, opts ...option.RequestOption) (err error) {
-	opts = slices.Concat(r.options, opts)
-	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
-	if query.ExecutionID == "" {
-		err = errors.New("missing required executionId parameter")
-		return err
-	}
-	if screenshotID == "" {
-		err = errors.New("missing required screenshotId parameter")
-		return err
-	}
-	path := fmt.Sprintf("routines/runs/%s/screenshots/%s", query.ExecutionID, screenshotID)
-	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, nil, nil, opts...)
-	return err
-}
-
 type RoutineRunGetResponse struct {
 	Data RoutineRunGetResponseData `json:"data" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -201,8 +182,7 @@ type RoutineRunGetResponseData struct {
 	Repair     RoutineRunGetResponseDataRepair      `json:"repair" api:"required"`
 	// Deprecated: use artifacts. Compatibility projection of legacy screenshots and
 	// screenshot artifacts, ordered by seq. Use artifacts for File metadata. Image
-	// bytes are never returned here — fetch a fresh signed URL via GET
-	// /executions/{id}/screenshots/{screenshotId}.
+	// bytes are never returned here.
 	//
 	// Deprecated: deprecated
 	Screenshots []RoutineRunGetResponseDataScreenshot `json:"screenshots" api:"required"`
@@ -298,9 +278,7 @@ type RoutineRunGetResponseDataArtifact struct {
 	// The producer's role for the file: `output`, `screenshot`, `recording` or `log`.
 	// A kind added later is returned as it came.
 	Kind string `json:"kind" api:"required"`
-	// Legacy screenshot id; image via GET
-	// /executions/{executionId}/screenshots/{screenshotId}. Null for every files-api
-	// artifact.
+	// Legacy screenshot id. Null for every files-api artifact.
 	ScreenshotID string `json:"screenshotId" api:"required" format:"uuid"`
 	// The step that produced the file; null when that step has no stored row.
 	StepID string `json:"stepId" api:"required" format:"uuid"`
@@ -1261,9 +1239,4 @@ func (r RoutineRunMetricsParams) URLQuery() (v url.Values, err error) {
 		ArrayFormat:  apiquery.ArrayQueryFormatComma,
 		NestedFormat: apiquery.NestedQueryFormatBrackets,
 	})
-}
-
-type RoutineRunScreenshotParams struct {
-	ExecutionID string `path:"executionId" api:"required" format:"uuid" json:"-"`
-	paramObj
 }
