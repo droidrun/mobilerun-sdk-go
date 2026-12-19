@@ -75,10 +75,11 @@ Methods:
 Response Types:
 
 - <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#Credential">Credential</a>
+- <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialListResponse">CredentialListResponse</a>
 
 Methods:
 
-- <code title="get /credentials">client.Credentials.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialService.List">List</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>, query <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialListParams">CredentialListParams</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination">pagination</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination#Page">Page</a>[<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#Credential">Credential</a>], <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
+- <code title="get /credentials">client.Credentials.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialService.List">List</a>(ctx <a href="https://pkg.go.dev/context">context</a>.<a href="https://pkg.go.dev/context#Context">Context</a>, query <a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialListParams">CredentialListParams</a>) (\*<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination">pagination</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6/packages/pagination#Page">Page</a>[<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6">mobilerun</a>.<a href="https://pkg.go.dev/github.com/droidrun/mobilerun-sdk-go/v6#CredentialListResponse">CredentialListResponse</a>], <a href="https://pkg.go.dev/builtin#error">error</a>)</code>
 
 ## Packages
 

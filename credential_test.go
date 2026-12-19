@@ -29,6 +29,7 @@ func TestCredentialListWithOptionalParams(t *testing.T) {
 	_, err := client.Credentials.List(context.TODO(), mobilerun.CredentialListParams{
 		Page:     mobilerun.Int(1),
 		PageSize: mobilerun.Int(1),
+		Values:   mobilerun.CredentialListParamsValuesTrue,
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
