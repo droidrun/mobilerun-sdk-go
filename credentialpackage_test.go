@@ -38,7 +38,7 @@ func TestCredentialPackageNew(t *testing.T) {
 	}
 }
 
-func TestCredentialPackageList(t *testing.T) {
+func TestCredentialPackageListWithOptionalParams(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -51,7 +51,15 @@ func TestCredentialPackageList(t *testing.T) {
 		option.WithBaseURL(baseURL),
 		option.WithAPIKey("My API Key"),
 	)
-	_, err := client.Credentials.Packages.List(context.TODO(), "x")
+	_, err := client.Credentials.Packages.List(
+		context.TODO(),
+		"x",
+		mobilerun.CredentialPackageListParams{
+			CredentialName: mobilerun.String("26f1kl_-n-71"),
+			FieldType:      mobilerun.CredentialPackageListParamsFieldTypeEmail,
+			Values:         mobilerun.CredentialPackageListParamsValuesTrue,
+		},
+	)
 	if err != nil {
 		var apierr *mobilerun.Error
 		if errors.As(err, &apierr) {

@@ -100,32 +100,14 @@ func (r *RoutineRunService) Abort(ctx context.Context, executionID string, opts 
 }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId` (one or more
-// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
+// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
+// and a `from`/`to` time range. Set `interval=day` with `timezone` to add an
+// ordered, zero-filled daily `series`.
 func (r *RoutineRunService) Metrics(ctx context.Context, query RoutineRunMetricsParams, opts ...option.RequestOption) (res *RoutineRunMetricsResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "routines/runs/metrics"
 	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, query, &res, opts...)
 	return res, err
-}
-
-// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
-// captured during this execution. Owner-gated: 404 if the execution or the
-// screenshot does not belong to the caller.
-func (r *RoutineRunService) Screenshot(ctx context.Context, screenshotID string, query RoutineRunScreenshotParams, opts ...option.RequestOption) (err error) {
-	opts = slices.Concat(r.options, opts)
-	opts = append([]option.RequestOption{option.WithHeader("Accept", "*/*")}, opts...)
-	if query.ExecutionID == "" {
-		err = errors.New("missing required executionId parameter")
-		return err
-	}
-	if screenshotID == "" {
-		err = errors.New("missing required screenshotId parameter")
-		return err
-	}
-	path := fmt.Sprintf("routines/runs/%s/screenshots/%s", query.ExecutionID, screenshotID)
-	err = requestconfig.ExecuteNewRequest(ctx, http.MethodGet, path, nil, nil, opts...)
-	return err
 }
 
 type RoutineRunGetResponse struct {
@@ -150,11 +132,8 @@ type RoutineRunGetResponseData struct {
 	AgentID string `json:"agentId" api:"required" format:"uuid"`
 	// Any of "artifact_limit_reached", "files_unavailable".
 	ArtifactIssues []string `json:"artifactIssues" api:"required"`
-	// Every file of this run: the files the steps produced, the uploads and agent
-	// outputs of runs from before artifacts (`output`, no `stepId`, listed once), and
-	// the legacy screenshots of runs that stored them before screenshots became Files.
-	// Those come after the other artifacts in the order of `files`; screenshots follow
-	// in capture order.
+	// Every File of this run, ordered by origin step then insertion, with its producer
+	// kind.
 	Artifacts []RoutineRunGetResponseDataArtifact `json:"artifacts" api:"required"`
 	// Flow batch this execution ran an item of; null for every other run.
 	BatchID string `json:"batchId" api:"required" format:"uuid"`
@@ -173,15 +152,9 @@ type RoutineRunGetResponseData struct {
 	EnqueuedAt time.Time `json:"enqueuedAt" api:"required" format:"date-time"`
 	Error      string    `json:"error" api:"required"`
 	EventID    string    `json:"eventId" api:"required" format:"uuid"`
-	// Deprecated: use artifacts. Files produced by files.upload steps, plus files an
-	// agent.run step reported on its terminal response (agent-created output or a
-	// workflow upload minted during the turn); derived server-side at read time.
-	//
-	// Deprecated: deprecated
-	Files      []RoutineRunGetResponseDataFile `json:"files" api:"required"`
-	FinishedAt time.Time                       `json:"finishedAt" api:"required" format:"date-time"`
-	FlowID     string                          `json:"flowId" api:"required" format:"uuid"`
-	FlowName   string                          `json:"flowName" api:"required"`
+	FinishedAt time.Time `json:"finishedAt" api:"required" format:"date-time"`
+	FlowID     string    `json:"flowId" api:"required" format:"uuid"`
+	FlowName   string    `json:"flowName" api:"required"`
 	// Client/verify invocation key this row belongs to. Set on live custom fires (one
 	// row per device fan-out) and on verification runs; null for event/schedule live
 	// rows.
@@ -199,13 +172,6 @@ type RoutineRunGetResponseData struct {
 	// Whole-flow recordings use -1 for every coordinate.
 	Recordings []RoutineRunGetResponseDataRecording `json:"recordings" api:"required"`
 	Repair     RoutineRunGetResponseDataRepair      `json:"repair" api:"required"`
-	// Deprecated: use artifacts. Compatibility projection of legacy screenshots and
-	// screenshot artifacts, ordered by seq. Use artifacts for File metadata. Image
-	// bytes are never returned here — fetch a fresh signed URL via GET
-	// /executions/{id}/screenshots/{screenshotId}.
-	//
-	// Deprecated: deprecated
-	Screenshots []RoutineRunGetResponseDataScreenshot `json:"screenshots" api:"required"`
 	// When the execution started running. Null while it waits and for an execution
 	// that never started.
 	StartedAt time.Time `json:"startedAt" api:"required" format:"date-time"`
@@ -258,7 +224,6 @@ type RoutineRunGetResponseData struct {
 		EnqueuedAt        respjson.Field
 		Error             respjson.Field
 		EventID           respjson.Field
-		Files             respjson.Field
 		FinishedAt        respjson.Field
 		FlowID            respjson.Field
 		FlowName          respjson.Field
@@ -269,7 +234,6 @@ type RoutineRunGetResponseData struct {
 		RecordingID       respjson.Field
 		Recordings        respjson.Field
 		Repair            respjson.Field
-		Screenshots       respjson.Field
 		StartedAt         respjson.Field
 		Status            respjson.Field
 		Terminal          respjson.Field
@@ -292,27 +256,26 @@ type RoutineRunGetResponseDataArtifact struct {
 	// The stored file as files-api describes it. Null when there is no files-api file
 	// for this entry (an older entry without one, or a file files-api no longer
 	// returns).
-	File RoutineRunGetResponseDataArtifactFile `json:"file" api:"required"`
-	// Null for a legacy screenshot that has no files-api File; use screenshotId.
-	FileID string `json:"fileId" api:"required" format:"uuid"`
+	File   RoutineRunGetResponseDataArtifactFile `json:"file" api:"required"`
+	FileID string                                `json:"fileId" api:"required" format:"uuid"`
 	// The producer's role for the file: `output`, `screenshot`, `recording` or `log`.
 	// A kind added later is returned as it came.
 	Kind string `json:"kind" api:"required"`
-	// Legacy screenshot id; image via GET
-	// /executions/{executionId}/screenshots/{screenshotId}. Null for every files-api
-	// artifact.
-	ScreenshotID string `json:"screenshotId" api:"required" format:"uuid"`
 	// The step that produced the file; null when that step has no stored row.
 	StepID string `json:"stepId" api:"required" format:"uuid"`
+	// Index of the top-level entry in progress.steps whose step produced the file
+	// (steps inside a loop report the loop's index); null for outputs without an
+	// origin step.
+	StepIndex int64 `json:"stepIndex" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		File         respjson.Field
-		FileID       respjson.Field
-		Kind         respjson.Field
-		ScreenshotID respjson.Field
-		StepID       respjson.Field
-		ExtraFields  map[string]respjson.Field
-		raw          string
+		File        respjson.Field
+		FileID      respjson.Field
+		Kind        respjson.Field
+		StepID      respjson.Field
+		StepIndex   respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
 	} `json:"-"`
 }
 
@@ -432,118 +395,6 @@ type RoutineRunGetResponseDataDelivery struct {
 // Returns the unmodified JSON received from the API
 func (r RoutineRunGetResponseDataDelivery) RawJSON() string { return r.JSON.raw }
 func (r *RoutineRunGetResponseDataDelivery) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type RoutineRunGetResponseDataFile struct {
-	// The stored file as files-api describes it. Null when there is no files-api file
-	// for this entry (an older entry without one, or a file files-api no longer
-	// returns).
-	File   RoutineRunGetResponseDataFileFile `json:"file" api:"required"`
-	FileID string                            `json:"fileId" api:"required" format:"uuid"`
-	// Deprecated: use file.filename.
-	//
-	// Deprecated: deprecated
-	Filename string `json:"filename" api:"required"`
-	// Deprecated: use file.mimeType.
-	//
-	// Deprecated: deprecated
-	MimeType string `json:"mimeType" api:"required"`
-	// Deprecated: use file.sizeBytes.
-	//
-	// Deprecated: deprecated
-	SizeBytes int64 `json:"sizeBytes" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		File        respjson.Field
-		FileID      respjson.Field
-		Filename    respjson.Field
-		MimeType    respjson.Field
-		SizeBytes   respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r RoutineRunGetResponseDataFile) RawJSON() string { return r.JSON.raw }
-func (r *RoutineRunGetResponseDataFile) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The stored file as files-api describes it. Null when there is no files-api file
-// for this entry (an older entry without one, or a file files-api no longer
-// returns).
-type RoutineRunGetResponseDataFileFile struct {
-	ID         string                                      `json:"id" api:"required" format:"uuid"`
-	AttachedTo RoutineRunGetResponseDataFileFileAttachedTo `json:"attachedTo" api:"required"`
-	Billed     bool                                        `json:"billed" api:"required"`
-	CreatedAt  time.Time                                   `json:"createdAt" api:"required" format:"date-time"`
-	CreatedBy  string                                      `json:"createdBy" api:"required" format:"uuid"`
-	// Whether the owner may delete this File through DELETE /files/{id}
-	Deletable bool      `json:"deletable" api:"required"`
-	DeletedAt time.Time `json:"deletedAt" api:"required" format:"date-time"`
-	// Any of "expired", "user", "resource", "abandoned".
-	DeleteReason string    `json:"deleteReason" api:"required"`
-	ExpiresAt    time.Time `json:"expiresAt" api:"required" format:"date-time"`
-	Filename     string    `json:"filename" api:"required"`
-	Md5          string    `json:"md5" api:"required"`
-	MimeType     string    `json:"mimeType" api:"required"`
-	// Purpose name, see the purposes list.
-	Purpose   string  `json:"purpose" api:"required"`
-	Sha256    string  `json:"sha256" api:"required"`
-	SizeBytes float64 `json:"sizeBytes" api:"required"`
-	// Any of "user", "agent", "workflow", "system".
-	Source string `json:"source" api:"required"`
-	// Any of "pending", "ready", "deleting", "deleted".
-	Status string `json:"status" api:"required"`
-	URL    string `json:"url" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		ID           respjson.Field
-		AttachedTo   respjson.Field
-		Billed       respjson.Field
-		CreatedAt    respjson.Field
-		CreatedBy    respjson.Field
-		Deletable    respjson.Field
-		DeletedAt    respjson.Field
-		DeleteReason respjson.Field
-		ExpiresAt    respjson.Field
-		Filename     respjson.Field
-		Md5          respjson.Field
-		MimeType     respjson.Field
-		Purpose      respjson.Field
-		Sha256       respjson.Field
-		SizeBytes    respjson.Field
-		Source       respjson.Field
-		Status       respjson.Field
-		URL          respjson.Field
-		ExtraFields  map[string]respjson.Field
-		raw          string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r RoutineRunGetResponseDataFileFile) RawJSON() string { return r.JSON.raw }
-func (r *RoutineRunGetResponseDataFileFile) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type RoutineRunGetResponseDataFileFileAttachedTo struct {
-	ID   string `json:"id" api:"required"`
-	Type string `json:"type" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		ID          respjson.Field
-		Type        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r RoutineRunGetResponseDataFileFileAttachedTo) RawJSON() string { return r.JSON.raw }
-func (r *RoutineRunGetResponseDataFileFileAttachedTo) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -704,37 +555,6 @@ type RoutineRunGetResponseDataRepairVerdict struct {
 // Returns the unmodified JSON received from the API
 func (r RoutineRunGetResponseDataRepairVerdict) RawJSON() string { return r.JSON.raw }
 func (r *RoutineRunGetResponseDataRepairVerdict) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type RoutineRunGetResponseDataScreenshot struct {
-	ID             string    `json:"id" api:"required" format:"uuid"`
-	CapturedAt     time.Time `json:"capturedAt" api:"required" format:"date-time"`
-	IterationIndex int64     `json:"iterationIndex" api:"required"`
-	MimeType       string    `json:"mimeType" api:"required"`
-	Seq            int64     `json:"seq" api:"required"`
-	// Any of "task", "agent", "recording".
-	Source    string `json:"source" api:"required"`
-	StepIndex int64  `json:"stepIndex" api:"required"`
-	StepName  string `json:"stepName" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		ID             respjson.Field
-		CapturedAt     respjson.Field
-		IterationIndex respjson.Field
-		MimeType       respjson.Field
-		Seq            respjson.Field
-		Source         respjson.Field
-		StepIndex      respjson.Field
-		StepName       respjson.Field
-		ExtraFields    map[string]respjson.Field
-		raw            string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r RoutineRunGetResponseDataScreenshot) RawJSON() string { return r.JSON.raw }
-func (r *RoutineRunGetResponseDataScreenshot) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -1071,13 +891,24 @@ type RoutineRunMetricsResponseData struct {
 	AvgDurationMs   float64                               `json:"avgDurationMs" api:"required"`
 	ByStatus        RoutineRunMetricsResponseDataByStatus `json:"byStatus" api:"required"`
 	LastExecutionAt time.Time                             `json:"lastExecutionAt" api:"required" format:"date-time"`
-	Total           int64                                 `json:"total" api:"required"`
+	// Percentage 0–100 of finished live runs that succeeded: success ÷ (success +
+	// failed + invalid). Skipped, cancelled, pending and running runs are not counted.
+	// Null when no run finished. Counts every run, so a retried batch item counts each
+	// attempt.
+	SuccessRate float64 `json:"successRate" api:"required"`
+	Total       int64   `json:"total" api:"required"`
+	// Present only when `interval` is set. One point per calendar day from `from` to
+	// `to` in `timezone`, oldest first, days without runs included with zeros. Same
+	// live-run filter and success-rate rule as the totals.
+	Series []RoutineRunMetricsResponseDataSeries `json:"series"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		AvgDurationMs   respjson.Field
 		ByStatus        respjson.Field
 		LastExecutionAt respjson.Field
+		SuccessRate     respjson.Field
 		Total           respjson.Field
+		Series          respjson.Field
 		ExtraFields     map[string]respjson.Field
 		raw             string
 	} `json:"-"`
@@ -1114,6 +945,60 @@ type RoutineRunMetricsResponseDataByStatus struct {
 // Returns the unmodified JSON received from the API
 func (r RoutineRunMetricsResponseDataByStatus) RawJSON() string { return r.JSON.raw }
 func (r *RoutineRunMetricsResponseDataByStatus) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineRunMetricsResponseDataSeries struct {
+	ByStatus RoutineRunMetricsResponseDataSeriesByStatus `json:"byStatus" api:"required"`
+	Date     string                                      `json:"date" api:"required"`
+	// Percentage 0–100 of finished live runs that succeeded: success ÷ (success +
+	// failed + invalid). Skipped, cancelled, pending and running runs are not counted.
+	// Null when no run finished. Counts every run, so a retried batch item counts each
+	// attempt.
+	SuccessRate float64 `json:"successRate" api:"required"`
+	Total       int64   `json:"total" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ByStatus    respjson.Field
+		Date        respjson.Field
+		SuccessRate respjson.Field
+		Total       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineRunMetricsResponseDataSeries) RawJSON() string { return r.JSON.raw }
+func (r *RoutineRunMetricsResponseDataSeries) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type RoutineRunMetricsResponseDataSeriesByStatus struct {
+	Cancelled int64 `json:"cancelled" api:"required"`
+	Failed    int64 `json:"failed" api:"required"`
+	Invalid   int64 `json:"invalid" api:"required"`
+	Pending   int64 `json:"pending" api:"required"`
+	Running   int64 `json:"running" api:"required"`
+	Skipped   int64 `json:"skipped" api:"required"`
+	Success   int64 `json:"success" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Cancelled   respjson.Field
+		Failed      respjson.Field
+		Invalid     respjson.Field
+		Pending     respjson.Field
+		Running     respjson.Field
+		Skipped     respjson.Field
+		Success     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r RoutineRunMetricsResponseDataSeriesByStatus) RawJSON() string { return r.JSON.raw }
+func (r *RoutineRunMetricsResponseDataSeriesByStatus) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -1205,9 +1090,12 @@ type RoutineRunListParams struct {
 	OrderBy RoutineRunListParamsOrderBy `query:"orderBy,omitzero" json:"-"`
 	// Any of "asc", "desc".
 	OrderByDirection RoutineRunListParamsOrderByDirection `query:"orderByDirection,omitzero" json:"-"`
+	// Only include these execution statuses. Omit to include all statuses.
+	// Comma-separated, at most 100.
+	//
 	// Any of "pending", "running", "success", "failed", "cancelled", "skipped",
 	// "invalid".
-	Status RoutineRunListParamsStatus `query:"status,omitzero" json:"-"`
+	Status []string `query:"status,omitzero" json:"-"`
 	paramObj
 }
 
@@ -1234,23 +1122,19 @@ const (
 	RoutineRunListParamsOrderByDirectionDesc RoutineRunListParamsOrderByDirection = "desc"
 )
 
-type RoutineRunListParamsStatus string
-
-const (
-	RoutineRunListParamsStatusPending   RoutineRunListParamsStatus = "pending"
-	RoutineRunListParamsStatusRunning   RoutineRunListParamsStatus = "running"
-	RoutineRunListParamsStatusSuccess   RoutineRunListParamsStatus = "success"
-	RoutineRunListParamsStatusFailed    RoutineRunListParamsStatus = "failed"
-	RoutineRunListParamsStatusCancelled RoutineRunListParamsStatus = "cancelled"
-	RoutineRunListParamsStatusSkipped   RoutineRunListParamsStatus = "skipped"
-	RoutineRunListParamsStatusInvalid   RoutineRunListParamsStatus = "invalid"
-)
-
 type RoutineRunMetricsParams struct {
-	From      param.Opt[time.Time] `query:"from,omitzero" format:"date-time" json:"-"`
-	To        param.Opt[time.Time] `query:"to,omitzero" format:"date-time" json:"-"`
-	FlowID    param.Opt[string]    `query:"flowId,omitzero" format:"uuid" json:"-"`
-	TriggerID param.Opt[string]    `query:"triggerId,omitzero" format:"uuid" json:"-"`
+	From   param.Opt[time.Time] `query:"from,omitzero" format:"date-time" json:"-"`
+	To     param.Opt[time.Time] `query:"to,omitzero" format:"date-time" json:"-"`
+	FlowID param.Opt[string]    `query:"flowId,omitzero" format:"uuid" json:"-"`
+	// IANA time zone for calendar-day buckets, for example Europe/Berlin. Required
+	// when `interval` is set; cannot be used without `interval`.
+	Timezone  param.Opt[string] `query:"timezone,omitzero" json:"-"`
+	TriggerID param.Opt[string] `query:"triggerId,omitzero" format:"uuid" json:"-"`
+	// Add a daily series. Requires `timezone`, `from` and `to`, with `from` before
+	// `to` and at most 92 calendar days, `to` inclusive. Omit for totals only.
+	//
+	// Any of "day".
+	Interval RoutineRunMetricsParamsInterval `query:"interval,omitzero" json:"-"`
 	paramObj
 }
 
@@ -1263,7 +1147,10 @@ func (r RoutineRunMetricsParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-type RoutineRunScreenshotParams struct {
-	ExecutionID string `path:"executionId" api:"required" format:"uuid" json:"-"`
-	paramObj
-}
+// Add a daily series. Requires `timezone`, `from` and `to`, with `from` before
+// `to` and at most 92 calendar days, `to` inclusive. Omit for totals only.
+type RoutineRunMetricsParamsInterval string
+
+const (
+	RoutineRunMetricsParamsIntervalDay RoutineRunMetricsParamsInterval = "day"
+)
