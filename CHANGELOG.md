@@ -1,5 +1,20 @@
 # Changelog
 
+## [6.8.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.6.0...v6.8.0) (2026-12-19)
+
+
+### Features
+
+* **credentials:** expose credential reads ([5eb5c10](https://github.com/droidrun/mobilerun-sdk-go/commit/5eb5c10030fecc7d52bddc6a92e1aef0bd06ee4c))
+* **sdk:** proxy quota and rotate ([6533031](https://github.com/droidrun/mobilerun-sdk-go/commit/6533031577d71657a919def07658382ec682e223))
+
+
+### Chores
+
+* **contract:** sync openapi.json ([6daef04](https://github.com/droidrun/mobilerun-sdk-go/commit/6daef048fa0d24bdb95c1bf70a8175d134b130f3))
+* release 6.8.0 ([e4bc9bc](https://github.com/droidrun/mobilerun-sdk-go/commit/e4bc9bc2d02183b4a1f93864ce999afad9cdd056))
+* **sdk:** unmap number bindings ([337766a](https://github.com/droidrun/mobilerun-sdk-go/commit/337766a824962b87c7740587e1dd08889ccae03f))
+
 ## [6.6.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.5.0...v6.6.0) (2026-12-11)
 
 
