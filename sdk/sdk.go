@@ -7078,15 +7078,6 @@ func (o *RoutineRun) Wait(ctx context.Context, opts ...option.RequestOption) (*m
 	return waitFor(ctx, durationOr(controls.waitTimeout, 600000*time.Millisecond), durationOr(controls.pollInterval, 1000*time.Millisecond), 30000*time.Millisecond, poll, retryPoll)
 }
 
-// Redirects (302) to a freshly signed, time-limited image URL for a screenshot
-// captured during this execution. Owner-gated: 404 if the execution or the
-// screenshot does not belong to the caller.
-//
-// The object layer sets executionId; values for it in params are replaced.
-func (o *RoutineRun) Screenshot(ctx context.Context, screenshotID string, opts ...option.RequestOption) error {
-	return o.c.api.Routines.Runs.Screenshot(ctx, screenshotID, mobilerun.RoutineRunScreenshotParams{ExecutionID: o.id}, opts...)
-}
-
 // Stops the execution between steps and marks it cancelled. Idempotent-ish:
 // already-terminal executions return 409.
 //
