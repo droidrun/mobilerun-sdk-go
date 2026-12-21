@@ -3358,7 +3358,6 @@ type Device struct {
 	Kiosk           *DeviceKiosk
 	Recordings      *RecordingManager
 	TrafficSessions *TrafficSessionManager
-	Number          *DeviceNumber
 }
 
 func newDevice(c *clientRef, id string) *Device {
@@ -3381,7 +3380,6 @@ func newDevice(c *clientRef, id string) *Device {
 	o.Kiosk = newDeviceKiosk(o)
 	o.Recordings = newRecordingManager(o.c, o.id)
 	o.TrafficSessions = newTrafficSessionManager(o.c, o.id)
-	o.Number = newDeviceNumber(o)
 	return o
 }
 
@@ -4267,42 +4265,6 @@ func (n *DeviceKiosk) Disable(ctx context.Context, params mobilerun.DeviceKioskD
 func (n *DeviceKiosk) Enable(ctx context.Context, params mobilerun.DeviceKioskEnableParams, opts ...option.RequestOption) error {
 	o := n.o
 	return o.c.api.Devices.Kiosk.Enable(ctx, o.id, params, opts...)
-}
-
-// DeviceNumber groups the number methods of a Device.
-type DeviceNumber struct {
-	o *Device
-}
-
-func newDeviceNumber(o *Device) *DeviceNumber {
-	n := &DeviceNumber{o: o}
-
-	return n
-}
-
-func (n *DeviceNumber) String() string { return objectString("DeviceNumber", nil) }
-
-// Returns the cloud number bound to the device and the SIM line the device
-// presents (carrier, number).
-func (n *DeviceNumber) Get(ctx context.Context, params mobilerun.DeviceNumberGetParams, opts ...option.RequestOption) (*mobilerun.DeviceNumberGetResponse, error) {
-	o := n.o
-	return o.c.api.Devices.Number.Get(ctx, o.id, params, opts...)
-}
-
-// Binds one of your cloud numbers to the device. The device's SIM shows the number
-// and every SMS it receives is delivered into the device's messages app. Available
-// on devices whose capabilities report telephony. A number can be bound to one
-// device, and a device holds one number; unbind first to move it.
-func (n *DeviceNumber) Bind(ctx context.Context, params mobilerun.DeviceNumberBindParams, opts ...option.RequestOption) (*mobilerun.DeviceNumberBindResponse, error) {
-	o := n.o
-	return o.c.api.Devices.Number.Bind(ctx, o.id, params, opts...)
-}
-
-// Releases the number bound to the device. The device returns to its own default
-// line; SMS to the number stop reaching the device.
-func (n *DeviceNumber) Unbind(ctx context.Context, params mobilerun.DeviceNumberUnbindParams, opts ...option.RequestOption) (*mobilerun.DeviceNumberUnbindResponse, error) {
-	o := n.o
-	return o.c.api.Devices.Number.Unbind(ctx, o.id, params, opts...)
 }
 
 // SavedScreenshot is a handle to one SavedScreenshot.
