@@ -51,7 +51,6 @@ type DeviceService struct {
 	Kiosk           DeviceKioskService
 	Recordings      DeviceRecordingService
 	TrafficSessions DeviceTrafficSessionService
-	Number          DeviceNumberService
 }
 
 // NewDeviceService generates a new service that applies the given options to each
@@ -81,7 +80,6 @@ func NewDeviceService(opts ...option.RequestOption) (r DeviceService) {
 	r.Kiosk = NewDeviceKioskService(opts...)
 	r.Recordings = NewDeviceRecordingService(opts...)
 	r.TrafficSessions = NewDeviceTrafficSessionService(opts...)
-	r.Number = NewDeviceNumberService(opts...)
 	return
 }
 
