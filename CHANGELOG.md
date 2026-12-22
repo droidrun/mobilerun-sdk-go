@@ -1,5 +1,18 @@
 # Changelog
 
+## [6.8.2](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.8.0...v6.8.2) (2026-12-22)
+
+
+### Features
+
+* **sdk:** add schedules, commerce, element search ([a47e39a](https://github.com/droidrun/mobilerun-sdk-go/commit/a47e39a425c5fbac692fdded19b1d73703ee4679))
+
+
+### Chores
+
+* release 6.8.2 ([30a4ed1](https://github.com/droidrun/mobilerun-sdk-go/commit/30a4ed1326470898850afcab821dec858bba1c73))
+* **sdk:** regenerate from 72eb436 ([a453361](https://github.com/droidrun/mobilerun-sdk-go/commit/a453361a73b872f9a82c75324b7fe042062f956e))
+
 ## [6.8.0](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.6.0...v6.8.0) (2026-12-19)
 
 
