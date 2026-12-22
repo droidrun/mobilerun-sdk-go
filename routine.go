@@ -179,8 +179,10 @@ func (r *RoutineService) Activate(ctx context.Context, flowID string, body Routi
 	return res, err
 }
 
-// Counts enabled routines of the owner against the plan's `routines` grant.
-// Advisory; the write path decides.
+// Returns the environment routine limit and remaining capacity for this owner and
+// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
+// use unassigned) for the unassigned bucket. This is advisory; create and clone
+// enforce admission under a bucket lock.
 func (r *RoutineService) Capacity(ctx context.Context, query RoutineCapacityParams, opts ...option.RequestOption) (res *RoutineCapacityResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "routines/capacity"
@@ -3454,7 +3456,8 @@ func (r *RoutineActivateParams) UnmarshalJSON(data []byte) error {
 }
 
 type RoutineCapacityParams struct {
-	// Agent UUID or unassigned. Ignored for owner-wide capacity.
+	// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
+	// capacity for unassigned.
 	AgentID RoutineCapacityParamsAgentID `query:"agentId,omitzero" json:"-"`
 	paramObj
 }
@@ -3467,7 +3470,8 @@ func (r RoutineCapacityParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Agent UUID or unassigned. Ignored for owner-wide capacity.
+// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
+// capacity for unassigned.
 type RoutineCapacityParamsAgentID string
 
 const (

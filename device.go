@@ -399,15 +399,12 @@ type Device struct {
 	LastActivityAt time.Time `json:"lastActivityAt" format:"date-time"`
 	OwnerID        string    `json:"ownerId"`
 	ProviderID     string    `json:"providerId"`
-	// Hardware region (GET /regions).
-	Region string `json:"region"`
 	// Why the device was last stopped. Present only while state is stopped; clients
 	// should use this value instead of parsing stateMessage.
 	//
 	// Any of "STOP_REQUESTED", "MINUTE_BALANCE_EXHAUSTED", "RESOURCE_EXHAUSTED",
 	// "SUBSCRIPTION_REQUIRED", "PAYMENT_REQUIRED", "DEVICE_OPERATION_FAILED",
-	// "DEVICE_LEFT", "IDLE_TIMEOUT", "PROXY_UNREACHABLE", "PROXY_DENIED",
-	// "CONNECT_PROXY_DATA_EXHAUSTED".
+	// "DEVICE_LEFT", "IDLE_TIMEOUT".
 	StopReason DeviceStopReason `json:"stopReason"`
 	// When the stop reason was recorded (RFC 3339). Present only while state is
 	// stopped and a reason is recorded.
@@ -445,7 +442,6 @@ type Device struct {
 		LastActivityAt            respjson.Field
 		OwnerID                   respjson.Field
 		ProviderID                respjson.Field
-		Region                    respjson.Field
 		StopReason                respjson.Field
 		StopReasonAt              respjson.Field
 		StreamToken               respjson.Field
@@ -496,17 +492,14 @@ const (
 type DeviceStopReason string
 
 const (
-	DeviceStopReasonStopRequested             DeviceStopReason = "STOP_REQUESTED"
-	DeviceStopReasonMinuteBalanceExhausted    DeviceStopReason = "MINUTE_BALANCE_EXHAUSTED"
-	DeviceStopReasonResourceExhausted         DeviceStopReason = "RESOURCE_EXHAUSTED"
-	DeviceStopReasonSubscriptionRequired      DeviceStopReason = "SUBSCRIPTION_REQUIRED"
-	DeviceStopReasonPaymentRequired           DeviceStopReason = "PAYMENT_REQUIRED"
-	DeviceStopReasonDeviceOperationFailed     DeviceStopReason = "DEVICE_OPERATION_FAILED"
-	DeviceStopReasonDeviceLeft                DeviceStopReason = "DEVICE_LEFT"
-	DeviceStopReasonIdleTimeout               DeviceStopReason = "IDLE_TIMEOUT"
-	DeviceStopReasonProxyUnreachable          DeviceStopReason = "PROXY_UNREACHABLE"
-	DeviceStopReasonProxyDenied               DeviceStopReason = "PROXY_DENIED"
-	DeviceStopReasonConnectProxyDataExhausted DeviceStopReason = "CONNECT_PROXY_DATA_EXHAUSTED"
+	DeviceStopReasonStopRequested          DeviceStopReason = "STOP_REQUESTED"
+	DeviceStopReasonMinuteBalanceExhausted DeviceStopReason = "MINUTE_BALANCE_EXHAUSTED"
+	DeviceStopReasonResourceExhausted      DeviceStopReason = "RESOURCE_EXHAUSTED"
+	DeviceStopReasonSubscriptionRequired   DeviceStopReason = "SUBSCRIPTION_REQUIRED"
+	DeviceStopReasonPaymentRequired        DeviceStopReason = "PAYMENT_REQUIRED"
+	DeviceStopReasonDeviceOperationFailed  DeviceStopReason = "DEVICE_OPERATION_FAILED"
+	DeviceStopReasonDeviceLeft             DeviceStopReason = "DEVICE_LEFT"
+	DeviceStopReasonIdleTimeout            DeviceStopReason = "IDLE_TIMEOUT"
 )
 
 type DeviceCountResponse map[string]int64
@@ -621,12 +614,10 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 	Language            bool `json:"language" api:"required"`
 	Logcat              bool `json:"logcat" api:"required"`
 	MicrophoneInjection bool `json:"microphoneInjection" api:"required"`
-	// The device can hold an assigned cloud number.
-	NumberAssignment bool `json:"numberAssignment" api:"required"`
-	Proxy            bool `json:"proxy" api:"required"`
-	Reboot           bool `json:"reboot" api:"required"`
-	Recording        bool `json:"recording" api:"required"`
-	Reset            bool `json:"reset" api:"required"`
+	Proxy               bool `json:"proxy" api:"required"`
+	Reboot              bool `json:"reboot" api:"required"`
+	Recording           bool `json:"recording" api:"required"`
+	Reset               bool `json:"reset" api:"required"`
 	// Any of "proxy", "location", "locale", "timezone".
 	ResetPreserve     []string `json:"resetPreserve" api:"required"`
 	SetFingerprint    bool     `json:"setFingerprint" api:"required"`
@@ -660,7 +651,6 @@ type DeviceGetCapabilitiesResponseCapabilities struct {
 		Language                respjson.Field
 		Logcat                  respjson.Field
 		MicrophoneInjection     respjson.Field
-		NumberAssignment        respjson.Field
 		Proxy                   respjson.Field
 		Reboot                  respjson.Field
 		Recording               respjson.Field
@@ -888,8 +878,6 @@ type DeviceListParams struct {
 	Page       param.Opt[int64]  `query:"page,omitzero" json:"-"`
 	PageSize   param.Opt[int64]  `query:"pageSize,omitzero" json:"-"`
 	ProviderID param.Opt[string] `query:"providerId,omitzero" json:"-"`
-	// Filter by hardware region.
-	Region param.Opt[string] `query:"region,omitzero" json:"-"`
 	// Case-insensitive search: matches devices whose name contains the term or whose
 	// ID starts with it. Combined with all other filters.
 	Search param.Opt[string] `query:"search,omitzero" json:"-"`

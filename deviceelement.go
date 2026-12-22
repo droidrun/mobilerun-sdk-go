@@ -153,288 +153,43 @@ func (r *ElementMatchCenter) UnmarshalJSON(data []byte) error {
 }
 
 type DeviceElementFindParams struct {
-
-	//
-	// Request body variants
-	//
-
-	// This field is a request body variant, only one variant field can be set.
-	OfObject *DeviceElementFindParamsBodyObject `json:",inline"`
-	// This field is a request body variant, only one variant field can be set.
-	OfDeviceElementFindsBodyObject2 *DeviceElementFindParamsBodyObject2 `json:",inline"`
-	// This field is a request body variant, only one variant field can be set.
-	OfDeviceElementFindsBodyObject3 *DeviceElementFindParamsBodyObject3 `json:",inline"`
-	// This field is a request body variant, only one variant field can be set.
-	OfDeviceElementFindsBodyObject4 *DeviceElementFindParamsBodyObject4 `json:",inline"`
-	// This field is a request body variant, only one variant field can be set.
-	OfDeviceElementFindsBodyObject5 *DeviceElementFindParamsBodyObject5 `json:",inline"`
-	// This field is a request body variant, only one variant field can be set.
-	OfDeviceElementFindsBodyObject6 *DeviceElementFindParamsBodyObject6 `json:",inline"`
-
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	ID param.Opt[string] `json:"id,omitzero"`
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	Description param.Opt[string] `json:"description,omitzero"`
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
+	// Zero-based pre-order index among matches, after onScreen filtering where
+	// applicable.
+	Index param.Opt[int64] `json:"index,omitzero"`
+	Limit param.Opt[int64] `json:"limit,omitzero"`
+	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
+	// Does not prove visibility or enabled state.
+	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	Text param.Opt[string] `json:"text,omitzero"`
+	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
+	// case-insensitive substrings.
+	TextContains param.Opt[string] `json:"textContains,omitzero"`
+	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
+	// positive values wait 250 ms between reads. The input acknowledgement is
+	// separate.
+	WaitMs           param.Opt[int64] `json:"waitMs,omitzero"`
 	XDeviceDisplayID param.Opt[int64] `header:"X-Device-Display-ID,omitzero" json:"-"`
 	paramObj
 }
 
-func (u DeviceElementFindParams) MarshalJSON() ([]byte, error) {
-	return param.MarshalUnion(u, u.OfObject,
-		u.OfDeviceElementFindsBodyObject2,
-		u.OfDeviceElementFindsBodyObject3,
-		u.OfDeviceElementFindsBodyObject4,
-		u.OfDeviceElementFindsBodyObject5,
-		u.OfDeviceElementFindsBodyObject6)
+func (r DeviceElementFindParams) MarshalJSON() (data []byte, err error) {
+	type shadow DeviceElementFindParams
+	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *DeviceElementFindParams) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property Text is required.
-type DeviceElementFindParamsBodyObject struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text string `json:"text" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID param.Opt[string] `json:"id,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description param.Opt[string] `json:"description,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains param.Opt[string] `json:"textContains,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property ID is required.
-type DeviceElementFindParamsBodyObject2 struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID string `json:"id" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description param.Opt[string] `json:"description,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text param.Opt[string] `json:"text,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains param.Opt[string] `json:"textContains,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject2) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject2
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject2) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property Description is required.
-type DeviceElementFindParamsBodyObject3 struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description string `json:"description" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID param.Opt[string] `json:"id,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text param.Opt[string] `json:"text,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains param.Opt[string] `json:"textContains,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject3) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject3
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject3) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property TextContains is required.
-type DeviceElementFindParamsBodyObject4 struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains string `json:"textContains" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID param.Opt[string] `json:"id,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description param.Opt[string] `json:"description,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text param.Opt[string] `json:"text,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject4) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject4
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject4) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property DescriptionContains is required.
-type DeviceElementFindParamsBodyObject5 struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains string `json:"descriptionContains" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID param.Opt[string] `json:"id,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains param.Opt[string] `json:"anyContains,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description param.Opt[string] `json:"description,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text param.Opt[string] `json:"text,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains param.Opt[string] `json:"textContains,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject5) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject5
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject5) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// The property AnyContains is required.
-type DeviceElementFindParamsBodyObject6 struct {
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	AnyContains string `json:"anyContains" api:"required"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	ID param.Opt[string] `json:"id,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Description param.Opt[string] `json:"description,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	DescriptionContains param.Opt[string] `json:"descriptionContains,omitzero"`
-	// Zero-based pre-order index among matches, after onScreen filtering where
-	// applicable.
-	Index param.Opt[int64] `json:"index,omitzero"`
-	Limit param.Opt[int64] `json:"limit,omitzero"`
-	// Filter to valid bounds intersecting the screen and enclosing scroll containers.
-	// Does not prove visibility or enabled state.
-	OnScreen param.Opt[bool] `json:"onScreen,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	Text param.Opt[string] `json:"text,omitzero"`
-	// Literal criterion; all supplied criteria are ANDed. Contains criteria are
-	// case-insensitive substrings.
-	TextContains param.Opt[string] `json:"textContains,omitzero"`
-	// Lookup budget including state reads. 0 means one read (at most 10 seconds);
-	// positive values wait 250 ms between reads. The input acknowledgement is
-	// separate.
-	WaitMs param.Opt[int64] `json:"waitMs,omitzero"`
-	paramObj
-}
-
-func (r DeviceElementFindParamsBodyObject6) MarshalJSON() (data []byte, err error) {
-	type shadow DeviceElementFindParamsBodyObject6
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *DeviceElementFindParamsBodyObject6) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }

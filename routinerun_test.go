@@ -69,7 +69,7 @@ func TestRoutineRunListWithOptionalParams(t *testing.T) {
 		PageSize:         mobilerun.Int(1),
 		PerFlow:          mobilerun.Int(1),
 		Search:           mobilerun.String("x"),
-		Status:           []string{"pending"},
+		Status:           mobilerun.RoutineRunListParamsStatusPending,
 		To:               mobilerun.Time(time.Now()),
 		TriggerID:        mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
@@ -121,8 +121,6 @@ func TestRoutineRunMetricsWithOptionalParams(t *testing.T) {
 	_, err := client.Routines.Runs.Metrics(context.TODO(), mobilerun.RoutineRunMetricsParams{
 		FlowID:    mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 		From:      mobilerun.Time(time.Now()),
-		Interval:  mobilerun.RoutineRunMetricsParamsIntervalDay,
-		Timezone:  mobilerun.String("timezone"),
 		To:        mobilerun.Time(time.Now()),
 		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})

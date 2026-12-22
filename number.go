@@ -243,9 +243,6 @@ type PublicNumberActions struct {
 	// True when DELETE /numbers/phones/{id} would cancel or abort this number now.
 	// False once a cancellation is already scheduled; the DELETE stays idempotent.
 	Cancel bool `json:"cancel" api:"required"`
-	// An active included number with a return grant. Limits and eligibility apply on
-	// return.
-	Return bool `json:"return" api:"required"`
 	// True when this number passes the send gate of POST
 	// /numbers/phones/{id}/messages: self-service sending is switched on and the
 	// number is active and able to send SMS. Daily and burst limits and recipient/body
@@ -256,7 +253,6 @@ type PublicNumberActions struct {
 		BindDevice              respjson.Field
 		BindDeviceBlockedReason respjson.Field
 		Cancel                  respjson.Field
-		Return                  respjson.Field
 		Send                    respjson.Field
 		ExtraFields             map[string]respjson.Field
 		raw                     string

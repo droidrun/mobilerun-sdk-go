@@ -80,7 +80,7 @@ func TestRoutineFileDeleteManyWithOptionalParams(t *testing.T) {
 	)
 	_, err := client.RoutineFiles.DeleteMany(context.TODO(), mobilerun.RoutineFileDeleteManyParams{
 		ExecutionID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
-		Folder:      mobilerun.String("/Exports/241109"),
+		Folder:      mobilerun.String("x"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error

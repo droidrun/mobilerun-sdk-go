@@ -85,18 +85,17 @@ func (r *NumberMessageService) Delete(ctx context.Context, id string, opts ...op
 	return res, err
 }
 
-// Queues a message from one of the caller's numbers that can send. The recipient
-// can be a phone number or, on numbers whose line is a phone that can address one,
-// an e-mail address (an Apple ID, sent as iMessage). Replaying an Idempotency-Key
-// with the same payload returns the original message, reusing it with a different
-// payload returns 422. 409 capability_unavailable: this number cannot send right
-// now. 422 invalid_recipient / unsupported_destination / body_too_long: the
-// recipient or text does not fit the number. 429 daily_limit_reached: the rolling
-// 24 h limit for the account is used up; 429 rate_limited: too many sends by the
-// owner in a short window; 429 number_rate_limited: too many outbound sends from
-// this number in the configured window (all sends from this number count,
-// including those made on your behalf). 403 send_disabled: self-service SMS send
-// is switched off; outbound_sms_not_granted: outbound SMS requires an admin grant.
+// Queues an SMS from one of the caller's numbers that can send. Replaying an
+// Idempotency-Key with the same payload returns the original message, reusing it
+// with a different payload returns 422. 409 capability_unavailable: this number
+// cannot send right now. 422 invalid_recipient / unsupported_destination /
+// body_too_long: the recipient or text does not fit the number. 429
+// daily_limit_reached: the rolling 24 h limit for the account is used up; 429
+// rate_limited: too many sends by the owner in a short window; 429
+// number_rate_limited: too many outbound sends from this number in the configured
+// window (all sends from this number count, including those made on your behalf).
+// 403 send_disabled: self-service SMS send is switched off;
+// outbound_sms_not_granted: outbound SMS requires an admin grant.
 func (r *NumberMessageService) Send(ctx context.Context, id string, body NumberMessageSendParams, opts ...option.RequestOption) (res *NumberMessageSendResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	if id == "" {
@@ -191,10 +190,7 @@ type NumberMessageListResponse struct {
 	Kind       NumberMessageListResponseKind `json:"kind" api:"required"`
 	OccurredAt time.Time                     `json:"occurredAt" api:"required" format:"date-time"`
 	PeerKey    string                        `json:"peerKey" api:"required"`
-	// The other party: sender for inbound, recipient for outbound. A phone number, a
-	// sender ID (short code or name), or an e-mail address (iMessage). null when
-	// unknown.
-	PeerNumber string `json:"peerNumber" api:"required"`
+	PeerNumber string                        `json:"peerNumber" api:"required"`
 	// The message this one replies to; null when it is not a reply or that message is
 	// not stored.
 	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`
@@ -366,10 +362,7 @@ type NumberMessageSendResponseData struct {
 	Kind       string    `json:"kind" api:"required"`
 	OccurredAt time.Time `json:"occurredAt" api:"required" format:"date-time"`
 	PeerKey    string    `json:"peerKey" api:"required"`
-	// The other party: sender for inbound, recipient for outbound. A phone number, a
-	// sender ID (short code or name), or an e-mail address (iMessage). null when
-	// unknown.
-	PeerNumber string `json:"peerNumber" api:"required"`
+	PeerNumber string    `json:"peerNumber" api:"required"`
 	// The message this one replies to; null when it is not a reply or that message is
 	// not stored.
 	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`
@@ -467,11 +460,9 @@ type NumberMessageSendParams struct {
 	// SMS body text, up to 1600 characters (longer bodies are rejected with 400). A
 	// number's own limit may be lower and is answered 422 body_too_long.
 	Body string `json:"body" api:"required"`
-	// Recipient: a phone number (E.164 or a US 10/11-digit number), or an e-mail
-	// address (an Apple ID, sent as iMessage) on numbers whose line is a phone that
-	// can address one. A phone that cannot ends the message as failed. Destinations
-	// the number cannot send to are rejected with 422 unsupported_destination, other
-	// values with 422 invalid_recipient.
+	// Recipient phone number, as E.164 or a US 10/11-digit number. Destinations the
+	// number cannot send to are rejected with 422 unsupported_destination, non-numbers
+	// with 422 invalid_recipient.
 	To string `json:"to" api:"required"`
 	// Deprecated: best effort and ignored on most lines. Hosted SIM numbers return no
 	// carrier delivery report, so their messages end at `sent` and no

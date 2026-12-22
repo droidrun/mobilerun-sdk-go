@@ -698,7 +698,7 @@ func (r *RoutineDocumentValidateResponseDataWarning) UnmarshalJSON(data []byte) 
 
 type RoutineDocumentNewParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 
@@ -712,7 +712,7 @@ func (r *RoutineDocumentNewParams) UnmarshalJSON(data []byte) error {
 
 type RoutineDocumentReplaceParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 
@@ -747,7 +747,7 @@ const (
 
 type RoutineDocumentValidateParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 

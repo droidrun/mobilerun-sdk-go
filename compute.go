@@ -41,11 +41,10 @@ type FunctionRun struct {
 	// The Files the function registered as artifacts so far, in registration order;
 	// once the run ended, its uploaded log follows when files-api lists it as an
 	// artifact. Final once the run ended.
-	Artifacts  []FunctionRunArtifact              `json:"artifacts" api:"required"`
-	Bindings   map[string]FunctionRunBindingUnion `json:"bindings" api:"required"`
-	DeviceID   string                             `json:"deviceId" api:"required"`
-	DurationMs int64                              `json:"durationMs" api:"required"`
-	EndedAt    time.Time                          `json:"endedAt" api:"required" format:"date-time"`
+	Artifacts  []FunctionRunArtifact `json:"artifacts" api:"required"`
+	DeviceID   string                `json:"deviceId" api:"required"`
+	DurationMs int64                 `json:"durationMs" api:"required"`
+	EndedAt    time.Time             `json:"endedAt" api:"required" format:"date-time"`
 	// Any of "function_error", "input_invalid", "timeout", "cancelled",
 	// "device_lease_lost", "sandbox_lost", "sandbox_start_failed",
 	// "function_not_found", "consent_required", "internal_error", "output_invalid",
@@ -83,7 +82,6 @@ type FunctionRun struct {
 	JSON struct {
 		ID          respjson.Field
 		Artifacts   respjson.Field
-		Bindings    respjson.Field
 		DeviceID    respjson.Field
 		DurationMs  respjson.Field
 		EndedAt     respjson.Field
@@ -131,42 +129,6 @@ type FunctionRunArtifact struct {
 // Returns the unmodified JSON received from the API
 func (r FunctionRunArtifact) RawJSON() string { return r.JSON.raw }
 func (r *FunctionRunArtifact) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// FunctionRunBindingUnion contains all possible properties and values from
-// [string], [[]string].
-//
-// Use the methods beginning with 'As' to cast the union to one of its variants.
-//
-// If the underlying value is not a json object, one of the following properties
-// will be valid: OfString OfStringArray]
-type FunctionRunBindingUnion struct {
-	// This field will be present if the value is a [string] instead of an object.
-	OfString string `json:",inline"`
-	// This field will be present if the value is a [[]string] instead of an object.
-	OfStringArray []string `json:",inline"`
-	JSON          struct {
-		OfString      respjson.Field
-		OfStringArray respjson.Field
-		raw           string
-	} `json:"-"`
-}
-
-func (u FunctionRunBindingUnion) AsString() (v string) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-func (u FunctionRunBindingUnion) AsStringArray() (v []string) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-// Returns the unmodified JSON received from the API
-func (u FunctionRunBindingUnion) RawJSON() string { return u.JSON.raw }
-
-func (r *FunctionRunBindingUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 

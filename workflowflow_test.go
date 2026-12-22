@@ -27,7 +27,7 @@ func TestWorkflowFlowNewWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Flows.New(context.TODO(), mobilerun.WorkflowFlowNewParams{
-		Name: "Daily report",
+		Name: "x",
 		Actions: []mobilerun.WorkflowFlowNewParamsAction{{
 			ActionID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 			Position: 0,
@@ -106,7 +106,7 @@ func TestWorkflowFlowNewWithOptionalParams(t *testing.T) {
 			},
 			Timezone: mobilerun.String("timezone"),
 		},
-		TriggerID: mobilerun.String("3f2b8c4e-5a1d-4e6f-9b7a-2c1d0e9f8a7b"),
+		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
@@ -391,7 +391,7 @@ func TestWorkflowFlowCloneWithOptionalParams(t *testing.T) {
 	}
 }
 
-func TestWorkflowFlowNewFromDocument(t *testing.T) {
+func TestWorkflowFlowNewFromDocumentWithOptionalParams(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -405,47 +405,7 @@ func TestWorkflowFlowNewFromDocument(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Flows.NewFromDocument(context.TODO(), mobilerun.WorkflowFlowNewFromDocumentParams{
-		Document: map[string]any{
-			"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
-			"name":    "Save a note as a file",
-			"on": map[string]any{
-				"custom": map[string]any{
-					"inputs": map[string]any{
-						"properties": map[string]any{
-							"text": map[string]any{
-								"type": "string",
-							},
-						},
-						"required": []string{
-							"text",
-						},
-						"type": "object",
-					},
-				},
-			},
-			"steps": []any{
-				map[string]any{
-					"id":   "save",
-					"uses": "files.upload",
-					"with": map[string]any{
-						"content":  "{{event.payload.text}}",
-						"filename": "note.txt",
-						"mimeType": "text/plain",
-					},
-				},
-				map[string]any{
-					"id":   "notify",
-					"uses": "webhooks.send",
-					"with": map[string]any{
-						"data": map[string]any{
-							"fileId": "{{steps.save.body.fileId}}",
-						},
-						"endpointId": "00000000-0000-0000-0000-000000000000",
-					},
-				},
-			},
-			"version": 1,
-		},
+		Document: map[string]any{},
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
@@ -558,7 +518,7 @@ func TestWorkflowFlowListRepairs(t *testing.T) {
 	}
 }
 
-func TestWorkflowFlowReplaceDocument(t *testing.T) {
+func TestWorkflowFlowReplaceDocumentWithOptionalParams(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -575,47 +535,7 @@ func TestWorkflowFlowReplaceDocument(t *testing.T) {
 		context.TODO(),
 		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 		mobilerun.WorkflowFlowReplaceDocumentParams{
-			Document: map[string]any{
-				"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
-				"name":    "Save a note as a file",
-				"on": map[string]any{
-					"custom": map[string]any{
-						"inputs": map[string]any{
-							"properties": map[string]any{
-								"text": map[string]any{
-									"type": "string",
-								},
-							},
-							"required": []string{
-								"text",
-							},
-							"type": "object",
-						},
-					},
-				},
-				"steps": []any{
-					map[string]any{
-						"id":   "save",
-						"uses": "files.upload",
-						"with": map[string]any{
-							"content":  "{{event.payload.text}}",
-							"filename": "note.txt",
-							"mimeType": "text/plain",
-						},
-					},
-					map[string]any{
-						"id":   "notify",
-						"uses": "webhooks.send",
-						"with": map[string]any{
-							"data": map[string]any{
-								"fileId": "{{steps.save.body.fileId}}",
-							},
-							"endpointId": "00000000-0000-0000-0000-000000000000",
-						},
-					},
-				},
-				"version": 1,
-			},
+			Document: map[string]any{},
 		},
 	)
 	if err != nil {
@@ -840,7 +760,7 @@ func TestWorkflowFlowValidateWithOptionalParams(t *testing.T) {
 	}
 }
 
-func TestWorkflowFlowValidateDocument(t *testing.T) {
+func TestWorkflowFlowValidateDocumentWithOptionalParams(t *testing.T) {
 	t.Skip("Mock server tests are disabled")
 	baseURL := "http://localhost:4010"
 	if envURL, ok := os.LookupEnv("TEST_API_BASE_URL"); ok {
@@ -854,47 +774,7 @@ func TestWorkflowFlowValidateDocument(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Workflows.Flows.ValidateDocument(context.TODO(), mobilerun.WorkflowFlowValidateDocumentParams{
-		Document: map[string]any{
-			"$schema": "https://api.mobilerun.ai/v1/flows/document-schema",
-			"name":    "Save a note as a file",
-			"on": map[string]any{
-				"custom": map[string]any{
-					"inputs": map[string]any{
-						"properties": map[string]any{
-							"text": map[string]any{
-								"type": "string",
-							},
-						},
-						"required": []string{
-							"text",
-						},
-						"type": "object",
-					},
-				},
-			},
-			"steps": []any{
-				map[string]any{
-					"id":   "save",
-					"uses": "files.upload",
-					"with": map[string]any{
-						"content":  "{{event.payload.text}}",
-						"filename": "note.txt",
-						"mimeType": "text/plain",
-					},
-				},
-				map[string]any{
-					"id":   "notify",
-					"uses": "webhooks.send",
-					"with": map[string]any{
-						"data": map[string]any{
-							"fileId": "{{steps.save.body.fileId}}",
-						},
-						"endpointId": "00000000-0000-0000-0000-000000000000",
-					},
-				},
-			},
-			"version": 1,
-		},
+		Document: map[string]any{},
 	})
 	if err != nil {
 		var apierr *mobilerun.Error

@@ -158,19 +158,17 @@ func (r *DeviceIdentifiersParam) UnmarshalJSON(data []byte) error {
 }
 
 type DeviceSpecParam struct {
-	AndroidVersion param.Opt[int64]  `json:"androidVersion,omitzero"`
-	Country        param.Opt[string] `json:"country,omitzero"`
-	Locale         param.Opt[string] `json:"locale,omitzero"`
-	Name           param.Opt[string] `json:"name,omitzero"`
-	// Hardware region; omitted selects the default.
-	Region      param.Opt[string]      `json:"region,omitzero"`
-	Timezone    param.Opt[string]      `json:"timezone,omitzero"`
-	Apps        []string               `json:"apps,omitzero"`
-	Files       []string               `json:"files,omitzero"`
-	Carrier     DeviceCarrierParam     `json:"carrier,omitzero"`
-	Identifiers DeviceIdentifiersParam `json:"identifiers,omitzero"`
-	Location    LocationParam          `json:"location,omitzero"`
-	Proxy       DeviceSpecProxyParam   `json:"proxy,omitzero"`
+	AndroidVersion param.Opt[int64]       `json:"androidVersion,omitzero"`
+	Country        param.Opt[string]      `json:"country,omitzero"`
+	Locale         param.Opt[string]      `json:"locale,omitzero"`
+	Name           param.Opt[string]      `json:"name,omitzero"`
+	Timezone       param.Opt[string]      `json:"timezone,omitzero"`
+	Apps           []string               `json:"apps,omitzero"`
+	Files          []string               `json:"files,omitzero"`
+	Carrier        DeviceCarrierParam     `json:"carrier,omitzero"`
+	Identifiers    DeviceIdentifiersParam `json:"identifiers,omitzero"`
+	Location       LocationParam          `json:"location,omitzero"`
+	Proxy          DeviceSpecProxyParam   `json:"proxy,omitzero"`
 	paramObj
 }
 

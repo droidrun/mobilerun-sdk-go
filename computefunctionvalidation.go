@@ -4,7 +4,6 @@ package mobilerun
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -214,8 +213,7 @@ type FunctionValidationRequires struct {
 	AI bool `json:"ai"`
 	// Label of the mailbox the function binds with binding(label=...); absent when it
 	// takes the owner's only mailbox or uses none.
-	MailboxLabel string                                `json:"mailboxLabel"`
-	Slots        []FunctionValidationRequiresSlotUnion `json:"slots"`
+	MailboxLabel string `json:"mailboxLabel"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Credentials  respjson.Field
@@ -225,7 +223,6 @@ type FunctionValidationRequires struct {
 		Tasks        respjson.Field
 		AI           respjson.Field
 		MailboxLabel respjson.Field
-		Slots        respjson.Field
 		ExtraFields  map[string]respjson.Field
 		raw          string
 	} `json:"-"`
@@ -234,144 +231,6 @@ type FunctionValidationRequires struct {
 // Returns the unmodified JSON received from the API
 func (r FunctionValidationRequires) RawJSON() string { return r.JSON.raw }
 func (r *FunctionValidationRequires) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// FunctionValidationRequiresSlotUnion contains all possible properties and values
-// from [FunctionValidationRequiresSlotObject],
-// [FunctionValidationRequiresSlotObject2],
-// [FunctionValidationRequiresSlotObject3],
-// [FunctionValidationRequiresSlotObject4].
-//
-// Use the methods beginning with 'As' to cast the union to one of its variants.
-type FunctionValidationRequiresSlotUnion struct {
-	Kind    string `json:"kind"`
-	Many    bool   `json:"many"`
-	Name    string `json:"name"`
-	Package string `json:"package"`
-	JSON    struct {
-		Kind    respjson.Field
-		Many    respjson.Field
-		Name    respjson.Field
-		Package respjson.Field
-		raw     string
-	} `json:"-"`
-}
-
-func (u FunctionValidationRequiresSlotUnion) AsFunctionValidationRequiresSlotObject() (v FunctionValidationRequiresSlotObject) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-func (u FunctionValidationRequiresSlotUnion) AsFunctionValidationRequiresSlotObject2() (v FunctionValidationRequiresSlotObject2) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-func (u FunctionValidationRequiresSlotUnion) AsFunctionValidationRequiresSlotObject3() (v FunctionValidationRequiresSlotObject3) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-func (u FunctionValidationRequiresSlotUnion) AsFunctionValidationRequiresSlotObject4() (v FunctionValidationRequiresSlotObject4) {
-	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
-	return
-}
-
-// Returns the unmodified JSON received from the API
-func (u FunctionValidationRequiresSlotUnion) RawJSON() string { return u.JSON.raw }
-
-func (r *FunctionValidationRequiresSlotUnion) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type FunctionValidationRequiresSlotObject struct {
-	// Any of "mailbox".
-	Kind string `json:"kind" api:"required"`
-	Many bool   `json:"many" api:"required"`
-	Name string `json:"name" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		Kind        respjson.Field
-		Many        respjson.Field
-		Name        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r FunctionValidationRequiresSlotObject) RawJSON() string { return r.JSON.raw }
-func (r *FunctionValidationRequiresSlotObject) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type FunctionValidationRequiresSlotObject2 struct {
-	// Any of "mailboxes".
-	Kind string `json:"kind" api:"required"`
-	// Any of false.
-	Many bool   `json:"many" api:"required"`
-	Name string `json:"name" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		Kind        respjson.Field
-		Many        respjson.Field
-		Name        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r FunctionValidationRequiresSlotObject2) RawJSON() string { return r.JSON.raw }
-func (r *FunctionValidationRequiresSlotObject2) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type FunctionValidationRequiresSlotObject3 struct {
-	// Any of "credential".
-	Kind    string `json:"kind" api:"required"`
-	Many    bool   `json:"many" api:"required"`
-	Name    string `json:"name" api:"required"`
-	Package string `json:"package" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		Kind        respjson.Field
-		Many        respjson.Field
-		Name        respjson.Field
-		Package     respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r FunctionValidationRequiresSlotObject3) RawJSON() string { return r.JSON.raw }
-func (r *FunctionValidationRequiresSlotObject3) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-type FunctionValidationRequiresSlotObject4 struct {
-	// Any of "credentials".
-	Kind string `json:"kind" api:"required"`
-	// Any of false.
-	Many    bool   `json:"many" api:"required"`
-	Name    string `json:"name" api:"required"`
-	Package string `json:"package" api:"required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		Kind        respjson.Field
-		Many        respjson.Field
-		Name        respjson.Field
-		Package     respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r FunctionValidationRequiresSlotObject4) RawJSON() string { return r.JSON.raw }
-func (r *FunctionValidationRequiresSlotObject4) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 

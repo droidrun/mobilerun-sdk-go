@@ -181,8 +181,10 @@ func (r *WorkflowFlowService) Activate(ctx context.Context, flowID string, body 
 	return res, err
 }
 
-// Counts enabled routines of the owner against the plan's `routines` grant.
-// Advisory; the write path decides.
+// Returns the environment routine limit and remaining capacity for this owner and
+// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
+// use unassigned) for the unassigned bucket. This is advisory; create and clone
+// enforce admission under a bucket lock.
 //
 // Deprecated: deprecated
 func (r *WorkflowFlowService) Capacity(ctx context.Context, query WorkflowFlowCapacityParams, opts ...option.RequestOption) (res *WorkflowFlowCapacityResponse, err error) {
@@ -4559,7 +4561,8 @@ func (r *WorkflowFlowActivateParams) UnmarshalJSON(data []byte) error {
 }
 
 type WorkflowFlowCapacityParams struct {
-	// Agent UUID or unassigned. Ignored for owner-wide capacity.
+	// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
+	// capacity for unassigned.
 	AgentID WorkflowFlowCapacityParamsAgentID `query:"agentId,omitzero" json:"-"`
 	paramObj
 }
@@ -4573,7 +4576,8 @@ func (r WorkflowFlowCapacityParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Agent UUID or unassigned. Ignored for owner-wide capacity.
+// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
+// capacity for unassigned.
 type WorkflowFlowCapacityParamsAgentID string
 
 const (
@@ -4596,7 +4600,7 @@ func (r *WorkflowFlowCloneParams) UnmarshalJSON(data []byte) error {
 
 type WorkflowFlowNewFromDocumentParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 
@@ -4644,7 +4648,7 @@ func (r *WorkflowFlowDryRunParams) UnmarshalJSON(data []byte) error {
 
 type WorkflowFlowReplaceDocumentParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 
@@ -5410,7 +5414,7 @@ func (r *WorkflowFlowValidateParamsBodyObject2Verify) UnmarshalJSON(data []byte)
 
 type WorkflowFlowValidateDocumentParams struct {
 	// Routine document; format at GET /flows/document-schema
-	Document any `json:"document,omitzero" api:"required"`
+	Document any `json:"document,omitzero"`
 	paramObj
 }
 

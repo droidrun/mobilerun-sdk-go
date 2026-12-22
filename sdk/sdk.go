@@ -300,14 +300,12 @@ func (m *CredentialPackageManager) String() string {
 	return objectString("CredentialPackageManager", nil)
 }
 
-// By default, returns all credentials in this package with native values. Filter
-// by credentialName and optionally fieldType. Unknown names return an empty list.
-// Linked credentials always have empty fields. Use values=false to list native
-// fields without values.
+// Returns all credentials stored under the given `packageName`. Each credential
+// includes its name, secret path, and the list of fields it holds.
 //
 // Get fetches one CredentialPackage and returns its handle.
-func (m *CredentialPackageManager) Get(ctx context.Context, id string, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*CredentialPackage, error) {
-	res, err := m.c.api.Credentials.Packages.List(ctx, id, params, opts...)
+func (m *CredentialPackageManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*CredentialPackage, error) {
+	res, err := m.c.api.Credentials.Packages.List(ctx, id, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -401,17 +399,15 @@ func (m *CredentialManager) New(ctx context.Context, params mobilerun.Credential
 	return o, nil
 }
 
-// By default, returns all credentials in this package with native values. Filter
-// by credentialName and optionally fieldType. Unknown names return an empty list.
-// Linked credentials always have empty fields. Use values=false to list native
-// fields without values.
+// Returns all credentials stored under the given `packageName`. Each credential
+// includes its name, secret path, and the list of fields it holds.
 //
 // List returns the first page of Credential handles; ListAutoPaging iterates every
 // page.
-func (m *CredentialManager) List(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
+func (m *CredentialManager) List(ctx context.Context, opts ...option.RequestOption) (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 	load := func() (*ObjectPage[*Credential, *mobilerun.CredentialPackageListResponse], error) {
 		pageOpts := opts
-		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, params, pageOpts...)
+		res, err := m.c.api.Credentials.Packages.List(ctx, m.packageName, pageOpts...)
 		if err != nil {
 			return nil, err
 		}
@@ -425,8 +421,8 @@ func (m *CredentialManager) List(ctx context.Context, params mobilerun.Credentia
 }
 
 // ListAutoPaging iterates the Credential handles of every page.
-func (m *CredentialManager) ListAutoPaging(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
-	page, err := m.List(ctx, params, opts...)
+func (m *CredentialManager) ListAutoPaging(ctx context.Context, opts ...option.RequestOption) *ObjectAutoPager[*Credential] {
+	page, err := m.List(ctx, opts...)
 	return newObjectAutoPager(page, err)
 }
 
@@ -2345,8 +2341,10 @@ func (m *RoutineManager) ListAutoPaging(ctx context.Context, params mobilerun.Ro
 	return newObjectAutoPager(page, err)
 }
 
-// Counts enabled routines of the owner against the plan's `routines` grant.
-// Advisory; the write path decides.
+// Returns the environment routine limit and remaining capacity for this owner and
+// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
+// use unassigned) for the unassigned bucket. This is advisory; create and clone
+// enforce admission under a bucket lock.
 func (m *RoutineManager) Capacity(ctx context.Context, params mobilerun.RoutineCapacityParams, opts ...option.RequestOption) (*mobilerun.RoutineCapacityResponse, error) {
 	return m.c.api.Routines.Capacity(ctx, params, opts...)
 }
@@ -2472,9 +2470,8 @@ func (m *RoutineRunManager) ListAutoPaging(ctx context.Context, params mobilerun
 }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
-// and a `from`/`to` time range. Set `interval=day` with `timezone` to add an
-// ordered, zero-filled daily `series`.
+// duration, and the last execution time. Can be scoped by `flowId` (one or more
+// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
 func (m *RoutineRunManager) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
 	return m.c.api.Routines.Runs.Metrics(ctx, params, opts...)
 }
@@ -3204,8 +3201,7 @@ func (o *App) DisplayName() string { return resultString(o.state.field("displayN
 // Platform reads platform. It reads the last response without making a request.
 func (o *App) Platform() string { return resultString(o.state.field("platform")) }
 
-// Deletes your uploads for this app. Keeps available Store versions in your
-// library. If you have no uploads, nothing changes.
+// Deletes an uploaded app by ID. Removes its files and metadata.
 func (o *App) Delete(ctx context.Context, opts ...option.RequestOption) (*mobilerun.AppDeleteResponse, error) {
 	return o.c.api.Apps.Delete(ctx, o.id, opts...)
 }
@@ -3273,8 +3269,8 @@ func (o *CredentialPackage) Close(ctx context.Context, opts ...option.RequestOpt
 }
 
 // Refresh fetches the object and updates Info.
-func (o *CredentialPackage) Refresh(ctx context.Context, params mobilerun.CredentialPackageListParams, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
-	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, params, opts...)
+func (o *CredentialPackage) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.CredentialPackageListResponse, error) {
+	res, err := o.c.api.Credentials.Packages.List(ctx, o.id, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -3725,10 +3721,8 @@ func (o *Device) Stop(ctx context.Context, opts ...option.RequestOption) (*Devic
 	return o, nil
 }
 
-// Tap x/y coordinates or use literal selector criteria with an optional bounded
-// wait. Selector tap uses one accessibility snapshot at a time and dispatches
-// exactly once at the visible centre; strict matching is the default. An optional
-// humanize flag uses human-like input where supported.
+// Taps the device screen at the given x/y coordinates. An optional humanize flag
+// routes the tap through human-like input on devices that support it.
 func (o *Device) Tap(ctx context.Context, x int64, y int64, params mobilerun.DeviceActionTapParams, opts ...option.RequestOption) error {
 	return o.c.api.Devices.Actions.Tap(ctx, o.id, params, bindOptions(opts, binding{"x", "body", x}, binding{"y", "body", y})...)
 }
@@ -5366,9 +5360,9 @@ func (o *ConnectProxy) Ping(ctx context.Context, opts ...option.RequestOption) (
 // Answers whether new connections through the proxy are allowed right now, by the
 // same check the gateway applies to a SOCKS5 connection. A proxy that is not
 // billed by prepaid traffic is always usable. The balance of a prepaid proxy is
-// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`). When the
-// balance cannot be read, the quota endpoint returns `usable: true` with
-// `BALANCE_UNAVAILABLE`. The gateway may still refuse the connection.
+// `TRAFFIC_EXHAUSTED` once it is known and used up (`usable: false`); while it
+// cannot be read yet the proxy is reported usable with reason
+// `BALANCE_UNAVAILABLE`, so callers can fail open.
 func (o *ConnectProxy) Quota(ctx context.Context, opts ...option.RequestOption) (*mobilerun.ConnectProxyQuotaResponse, error) {
 	return o.c.api.Connect.Proxies.Quota(ctx, o.id, opts...)
 }
@@ -6827,9 +6821,8 @@ func newRoutineRuns(o *Routine) *RoutineRuns {
 func (n *RoutineRuns) String() string { return objectString("RoutineRuns", nil) }
 
 // Return aggregate execution metrics — total count, counts by status, average
-// duration, and the last execution time. Can be scoped by `flowId`, `triggerId`,
-// and a `from`/`to` time range. Set `interval=day` with `timezone` to add an
-// ordered, zero-filled daily `series`.
+// duration, and the last execution time. Can be scoped by `flowId` (one or more
+// flows), `agentId`, `triggerId`, and a `from`/`to` time range.
 //
 // The object layer sets flowId; values for it in params are replaced.
 func (n *RoutineRuns) Metrics(ctx context.Context, params mobilerun.RoutineRunMetricsParams, opts ...option.RequestOption) (*mobilerun.RoutineRunMetricsResponse, error) {
@@ -7997,18 +7990,17 @@ func (o *PhoneNumber) Delete(ctx context.Context, opts ...option.RequestOption) 
 	return o.c.api.Numbers.Delete(ctx, o.id, opts...)
 }
 
-// Queues a message from one of the caller's numbers that can send. The recipient
-// can be a phone number or, on numbers whose line is a phone that can address one,
-// an e-mail address (an Apple ID, sent as iMessage). Replaying an Idempotency-Key
-// with the same payload returns the original message, reusing it with a different
-// payload returns 422. 409 capability_unavailable: this number cannot send right
-// now. 422 invalid_recipient / unsupported_destination / body_too_long: the
-// recipient or text does not fit the number. 429 daily_limit_reached: the rolling
-// 24 h limit for the account is used up; 429 rate_limited: too many sends by the
-// owner in a short window; 429 number_rate_limited: too many outbound sends from
-// this number in the configured window (all sends from this number count,
-// including those made on your behalf). 403 send_disabled: self-service SMS send
-// is switched off; outbound_sms_not_granted: outbound SMS requires an admin grant.
+// Queues an SMS from one of the caller's numbers that can send. Replaying an
+// Idempotency-Key with the same payload returns the original message, reusing it
+// with a different payload returns 422. 409 capability_unavailable: this number
+// cannot send right now. 422 invalid_recipient / unsupported_destination /
+// body_too_long: the recipient or text does not fit the number. 429
+// daily_limit_reached: the rolling 24 h limit for the account is used up; 429
+// rate_limited: too many sends by the owner in a short window; 429
+// number_rate_limited: too many outbound sends from this number in the configured
+// window (all sends from this number count, including those made on your behalf).
+// 403 send_disabled: self-service SMS send is switched off;
+// outbound_sms_not_granted: outbound SMS requires an admin grant.
 //
 // Send returns a NumberMessage handle; the handle does not own cleanup.
 func (o *PhoneNumber) Send(ctx context.Context, params mobilerun.NumberMessageSendParams, opts ...option.RequestOption) (*NumberMessage, error) {

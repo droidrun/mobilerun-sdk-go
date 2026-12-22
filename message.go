@@ -107,14 +107,11 @@ type PublicMessageRow struct {
 	// message, or reaction (tapback, emoji) to the message in associatedMessageId.
 	//
 	// Any of "message", "reaction".
-	Kind       PublicMessageRowKind `json:"kind" api:"required"`
-	OccurredAt time.Time            `json:"occurredAt" api:"required" format:"date-time"`
-	PeerKey    string               `json:"peerKey" api:"required"`
-	// The other party: sender for inbound, recipient for outbound. A phone number, a
-	// sender ID (short code or name), or an e-mail address (iMessage). null when
-	// unknown.
-	PeerNumber   string `json:"peerNumber" api:"required"`
-	ProviderCode string `json:"providerCode" api:"required"`
+	Kind         PublicMessageRowKind `json:"kind" api:"required"`
+	OccurredAt   time.Time            `json:"occurredAt" api:"required" format:"date-time"`
+	PeerKey      string               `json:"peerKey" api:"required"`
+	PeerNumber   string               `json:"peerNumber" api:"required"`
+	ProviderCode string               `json:"providerCode" api:"required"`
 	// The message this one replies to; null when it is not a reply or that message is
 	// not stored.
 	ReplyToMessageID string `json:"replyToMessageId" api:"required" format:"uuid"`

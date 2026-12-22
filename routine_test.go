@@ -27,7 +27,7 @@ func TestRoutineNewWithOptionalParams(t *testing.T) {
 		option.WithAPIKey("My API Key"),
 	)
 	_, err := client.Routines.New(context.TODO(), mobilerun.RoutineNewParams{
-		Name: "Daily report",
+		Name: "x",
 		Actions: []mobilerun.RoutineNewParamsAction{{
 			ActionID: "182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 			Position: 0,
@@ -106,7 +106,7 @@ func TestRoutineNewWithOptionalParams(t *testing.T) {
 			},
 			Timezone: mobilerun.String("timezone"),
 		},
-		TriggerID: mobilerun.String("3f2b8c4e-5a1d-4e6f-9b7a-2c1d0e9f8a7b"),
+		TriggerID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
 	})
 	if err != nil {
 		var apierr *mobilerun.Error
