@@ -104,8 +104,10 @@ func (r *DeviceActionService) Swipe(ctx context.Context, deviceID string, params
 	return err
 }
 
-// Taps the device screen at the given x/y coordinates. An optional humanize flag
-// routes the tap through human-like input on devices that support it.
+// Tap x/y coordinates or use literal selector criteria with an optional bounded
+// wait. Selector tap uses one accessibility snapshot at a time and dispatches
+// exactly once at the visible centre; strict matching is the default. An optional
+// humanize flag uses human-like input where supported.
 func (r *DeviceActionService) Tap(ctx context.Context, deviceID string, params DeviceActionTapParams, opts ...option.RequestOption) (err error) {
 	if !param.IsOmitted(params.XDeviceDisplayID) {
 		opts = append(opts, option.WithHeader("X-Device-Display-ID", fmt.Sprintf("%v", params.XDeviceDisplayID.Value)))

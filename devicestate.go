@@ -107,6 +107,7 @@ type A11YNode struct {
 	ResourceID         string                 `json:"resourceId" api:"required"`
 	Text               string                 `json:"text" api:"required"`
 	Hint               string                 `json:"hint"`
+	IsEditable         bool                   `json:"isEditable"`
 	IsVisibleToUser    bool                   `json:"isVisibleToUser"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -128,6 +129,7 @@ type A11YNode struct {
 		ResourceID         respjson.Field
 		Text               respjson.Field
 		Hint               respjson.Field
+		IsEditable         respjson.Field
 		IsVisibleToUser    respjson.Field
 		ExtraFields        map[string]respjson.Field
 		raw                string
@@ -168,16 +170,22 @@ type DeviceStateUiResponse struct {
 	ImeTree       A11YNode                           `json:"ime_tree" api:"required"`
 	PhoneState    DeviceStateUiResponsePhoneState    `json:"phone_state" api:"required"`
 	// A URL to the JSON Schema for this object.
-	Schema string `json:"$schema" format:"uri"`
+	Schema         string `json:"$schema" format:"uri"`
+	Degraded       bool   `json:"degraded"`
+	DegradedReason string `json:"degradedReason"`
+	SnapshotAgeMs  int64  `json:"snapshotAgeMs"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		A11yTree      respjson.Field
-		DeviceContext respjson.Field
-		ImeTree       respjson.Field
-		PhoneState    respjson.Field
-		Schema        respjson.Field
-		ExtraFields   map[string]respjson.Field
-		raw           string
+		A11yTree       respjson.Field
+		DeviceContext  respjson.Field
+		ImeTree        respjson.Field
+		PhoneState     respjson.Field
+		Schema         respjson.Field
+		Degraded       respjson.Field
+		DegradedReason respjson.Field
+		SnapshotAgeMs  respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
 	} `json:"-"`
 }
 
