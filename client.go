@@ -20,6 +20,7 @@ type Client struct {
 	options      []option.RequestOption
 	AI           AIService
 	Apps         AppService
+	Commerce     CommerceService
 	Credentials  CredentialService
 	Devices      DeviceService
 	StreamTokens StreamTokenService
@@ -76,6 +77,7 @@ func NewClient(opts ...option.RequestOption) (r Client) {
 
 	r.AI = NewAIService(opts...)
 	r.Apps = NewAppService(opts...)
+	r.Commerce = NewCommerceService(opts...)
 	r.Credentials = NewCredentialService(opts...)
 	r.Devices = NewDeviceService(opts...)
 	r.StreamTokens = NewStreamTokenService(opts...)

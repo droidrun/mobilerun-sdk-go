@@ -27,15 +27,16 @@ import (
 // automatically. You should not instantiate this service directly, and instead use
 // the [NewRoutineService] method instead.
 type RoutineService struct {
-	options       []option.RequestOption
-	Runs          RoutineRunService
-	Batches       RoutineBatchService
-	ScheduledRuns RoutineScheduledRunService
-	State         RoutineStateService
-	Actions       RoutineActionService
-	Delivery      RoutineDeliveryService
-	Repairs       RoutineRepairService
-	Document      RoutineDocumentService
+	options        []option.RequestOption
+	Runs           RoutineRunService
+	Batches        RoutineBatchService
+	BatchSchedules RoutineBatchScheduleService
+	ScheduledRuns  RoutineScheduledRunService
+	State          RoutineStateService
+	Actions        RoutineActionService
+	Delivery       RoutineDeliveryService
+	Repairs        RoutineRepairService
+	Document       RoutineDocumentService
 }
 
 // NewRoutineService generates a new service that applies the given options to each
@@ -46,6 +47,7 @@ func NewRoutineService(opts ...option.RequestOption) (r RoutineService) {
 	r.options = opts
 	r.Runs = NewRoutineRunService(opts...)
 	r.Batches = NewRoutineBatchService(opts...)
+	r.BatchSchedules = NewRoutineBatchScheduleService(opts...)
 	r.ScheduledRuns = NewRoutineScheduledRunService(opts...)
 	r.State = NewRoutineStateService(opts...)
 	r.Actions = NewRoutineActionService(opts...)
@@ -177,10 +179,8 @@ func (r *RoutineService) Activate(ctx context.Context, flowID string, body Routi
 	return res, err
 }
 
-// Returns the environment routine limit and remaining capacity for this owner and
-// agent bucket, counting enabled and disabled non-deleted flows. Omit agentId (or
-// use unassigned) for the unassigned bucket. This is advisory; create and clone
-// enforce admission under a bucket lock.
+// Counts enabled routines of the owner against the plan's `routines` grant.
+// Advisory; the write path decides.
 func (r *RoutineService) Capacity(ctx context.Context, query RoutineCapacityParams, opts ...option.RequestOption) (res *RoutineCapacityResponse, err error) {
 	opts = slices.Concat(r.options, opts)
 	path := "routines/capacity"
@@ -3454,8 +3454,7 @@ func (r *RoutineActivateParams) UnmarshalJSON(data []byte) error {
 }
 
 type RoutineCapacityParams struct {
-	// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
-	// capacity for unassigned.
+	// Agent UUID or unassigned. Ignored for owner-wide capacity.
 	AgentID RoutineCapacityParamsAgentID `query:"agentId,omitzero" json:"-"`
 	paramObj
 }
@@ -3468,8 +3467,7 @@ func (r RoutineCapacityParams) URLQuery() (v url.Values, err error) {
 	})
 }
 
-// Agent bucket UUID or unassigned. Omit on list to include every bucket; omit on
-// capacity for unassigned.
+// Agent UUID or unassigned. Ignored for owner-wide capacity.
 type RoutineCapacityParamsAgentID string
 
 const (
