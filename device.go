@@ -33,6 +33,7 @@ type DeviceService struct {
 	IdleTimeout     DeviceIdleTimeoutService
 	Actions         DeviceActionService
 	Apps            DeviceAppService
+	Elements        DeviceElementService
 	Esim            DeviceEsimService
 	Files           DeviceFileService
 	Keyboard        DeviceKeyboardService
@@ -62,6 +63,7 @@ func NewDeviceService(opts ...option.RequestOption) (r DeviceService) {
 	r.IdleTimeout = NewDeviceIdleTimeoutService(opts...)
 	r.Actions = NewDeviceActionService(opts...)
 	r.Apps = NewDeviceAppService(opts...)
+	r.Elements = NewDeviceElementService(opts...)
 	r.Esim = NewDeviceEsimService(opts...)
 	r.Files = NewDeviceFileService(opts...)
 	r.Keyboard = NewDeviceKeyboardService(opts...)
