@@ -27,15 +27,16 @@ import (
 // automatically. You should not instantiate this service directly, and instead use
 // the [NewRoutineService] method instead.
 type RoutineService struct {
-	options       []option.RequestOption
-	Runs          RoutineRunService
-	Batches       RoutineBatchService
-	ScheduledRuns RoutineScheduledRunService
-	State         RoutineStateService
-	Actions       RoutineActionService
-	Delivery      RoutineDeliveryService
-	Repairs       RoutineRepairService
-	Document      RoutineDocumentService
+	options        []option.RequestOption
+	Runs           RoutineRunService
+	Batches        RoutineBatchService
+	BatchSchedules RoutineBatchScheduleService
+	ScheduledRuns  RoutineScheduledRunService
+	State          RoutineStateService
+	Actions        RoutineActionService
+	Delivery       RoutineDeliveryService
+	Repairs        RoutineRepairService
+	Document       RoutineDocumentService
 }
 
 // NewRoutineService generates a new service that applies the given options to each
@@ -46,6 +47,7 @@ func NewRoutineService(opts ...option.RequestOption) (r RoutineService) {
 	r.options = opts
 	r.Runs = NewRoutineRunService(opts...)
 	r.Batches = NewRoutineBatchService(opts...)
+	r.BatchSchedules = NewRoutineBatchScheduleService(opts...)
 	r.ScheduledRuns = NewRoutineScheduledRunService(opts...)
 	r.State = NewRoutineStateService(opts...)
 	r.Actions = NewRoutineActionService(opts...)

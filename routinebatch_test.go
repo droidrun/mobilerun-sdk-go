@@ -130,9 +130,10 @@ func TestRoutineBatchListWithOptionalParams(t *testing.T) {
 		context.TODO(),
 		"182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e",
 		mobilerun.RoutineBatchListParams{
-			Page:     mobilerun.Int(1),
-			PageSize: mobilerun.Int(1),
-			Status:   mobilerun.RoutineBatchListParamsStatusPending,
+			Page:       mobilerun.Int(1),
+			PageSize:   mobilerun.Int(1),
+			ScheduleID: mobilerun.String("182bd5e5-6e1a-4fe4-a799-aa6d9a6ab26e"),
+			Status:     mobilerun.RoutineBatchListParamsStatusPending,
 		},
 	)
 	if err != nil {
