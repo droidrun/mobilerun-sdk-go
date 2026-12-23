@@ -213,10 +213,17 @@ type Batch struct {
 	FlowID            string    `json:"flowId" api:"required" format:"uuid"`
 	MaxFailedItems    int64     `json:"maxFailedItems" api:"required"`
 	Parallelism       int64     `json:"parallelism" api:"required"`
+	ScheduledFor      time.Time `json:"scheduledFor" api:"required" format:"date-time"`
+	ScheduleID        string    `json:"scheduleId" api:"required" format:"uuid"`
+	ScheduleName      string    `json:"scheduleName" api:"required"`
 	StartAt           time.Time `json:"startAt" api:"required" format:"date-time"`
 	StartedAt         time.Time `json:"startedAt" api:"required" format:"date-time"`
 	// Any of "pending", "running", "suspended", "succeeded", "failed", "cancelled".
 	Status BatchStatus `json:"status" api:"required"`
+	// Percentage 0–100 of finished items that succeeded: succeeded ÷ (succeeded +
+	// failed), by each item's final outcome; cancelled items are not counted. Null
+	// when no item finished.
+	SuccessRate float64 `json:"successRate" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID                    respjson.Field
@@ -233,9 +240,13 @@ type Batch struct {
 		FlowID                respjson.Field
 		MaxFailedItems        respjson.Field
 		Parallelism           respjson.Field
+		ScheduledFor          respjson.Field
+		ScheduleID            respjson.Field
+		ScheduleName          respjson.Field
 		StartAt               respjson.Field
 		StartedAt             respjson.Field
 		Status                respjson.Field
+		SuccessRate           respjson.Field
 		ExtraFields           map[string]respjson.Field
 		raw                   string
 	} `json:"-"`
@@ -675,8 +686,9 @@ func (r *RoutineBatchUpdateParams) UnmarshalJSON(data []byte) error {
 }
 
 type RoutineBatchListParams struct {
-	Page     param.Opt[int64] `query:"page,omitzero" json:"-"`
-	PageSize param.Opt[int64] `query:"pageSize,omitzero" json:"-"`
+	Page       param.Opt[int64]  `query:"page,omitzero" json:"-"`
+	PageSize   param.Opt[int64]  `query:"pageSize,omitzero" json:"-"`
+	ScheduleID param.Opt[string] `query:"scheduleId,omitzero" format:"uuid" json:"-"`
 	// Any of "pending", "running", "suspended", "succeeded", "failed", "cancelled".
 	Status RoutineBatchListParamsStatus `query:"status,omitzero" json:"-"`
 	paramObj

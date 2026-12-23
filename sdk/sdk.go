@@ -52,6 +52,7 @@ type MobilerunSDK struct {
 	API          *mobilerun.Client
 	AI           *mobilerun.AIService
 	Apps         *AppManager
+	Commerce     *mobilerun.CommerceService
 	Credentials  *CredentialsNamespace
 	Devices      *DeviceManager
 	StreamTokens *mobilerun.StreamTokenService
@@ -84,6 +85,7 @@ func NewMobilerunSDK(opts ...option.RequestOption) *MobilerunSDK {
 	s := &MobilerunSDK{API: api}
 	s.AI = &api.AI
 	s.Apps = newAppManager(c)
+	s.Commerce = &api.Commerce
 	s.Credentials = &CredentialsNamespace{CredentialService: &api.Credentials, Packages: newCredentialPackageManager(c)}
 	s.Devices = newDeviceManager(c)
 	s.StreamTokens = &api.StreamTokens
@@ -2566,6 +2568,99 @@ func (m *RoutineBatchManager) ListAutoPaging(ctx context.Context, params mobiler
 // FlowID returns the bound Routine ID.
 func (m *RoutineBatchManager) FlowID() string { return m.flowID }
 
+// RoutineBatchScheduleManager creates, fetches and lists RoutineBatchSchedule handles.
+type RoutineBatchScheduleManager struct {
+	c      *clientRef
+	flowID string
+}
+
+func newRoutineBatchScheduleManager(c *clientRef, flowID string) *RoutineBatchScheduleManager {
+	m := &RoutineBatchScheduleManager{c: c, flowID: flowID}
+
+	return m
+}
+
+// FromID returns an unfetched handle; it makes no request and has no Info.
+func (m *RoutineBatchScheduleManager) FromID(id string) *RoutineBatchSchedule {
+	return newRoutineBatchSchedule(m.c, m.flowID, id)
+}
+
+func (m *RoutineBatchScheduleManager) String() string {
+	return objectString("RoutineBatchScheduleManager", nil)
+}
+
+// Get a batch schedule
+//
+// Get fetches one RoutineBatchSchedule and returns its handle.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (m *RoutineBatchScheduleManager) Get(ctx context.Context, id string, opts ...option.RequestOption) (*RoutineBatchSchedule, error) {
+	res, err := m.c.api.Routines.BatchSchedules.Get(ctx, id, mobilerun.RoutineBatchScheduleGetParams{FlowID: m.flowID}, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return newRoutineBatchSchedule(m.c, m.flowID, id).withInfo(res, "data"), nil
+}
+
+// Saves a batch template and nominal start rules. Coincident rules start one
+// batch. Occurrences are independent: after an outage or resume, every occurrence
+// within its starting deadline starts its own batch. Supports Idempotency-Key; a
+// replay returns the current schedule with the original 201 status.
+//
+// New creates a RoutineBatchSchedule. The returned handle owns cleanup: Close
+// disposes it.
+func (m *RoutineBatchScheduleManager) New(ctx context.Context, params mobilerun.RoutineBatchScheduleNewParams, opts ...option.RequestOption) (*RoutineBatchSchedule, error) {
+	_, opts, err := splitOptions(opts)
+	if err != nil {
+		return nil, err
+	}
+	res, err := m.c.api.Routines.BatchSchedules.New(ctx, m.flowID, params, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o := newRoutineBatchSchedule(m.c, m.flowID, objectID(res, "data.id")).withInfo(res, "data")
+	o.state.setOwned(true)
+	return o, nil
+}
+
+// Newest first. Returns item counts without the saved items.
+//
+// List returns the first page of RoutineBatchSchedule handles; ListAutoPaging
+// iterates every page.
+func (m *RoutineBatchScheduleManager) List(ctx context.Context, params mobilerun.RoutineBatchScheduleListParams, opts ...option.RequestOption) (*ObjectPage[*RoutineBatchSchedule, *pagination.Page[mobilerun.BatchScheduleSummary]], error) {
+	var wrap func(page *pagination.Page[mobilerun.BatchScheduleSummary]) *ObjectPage[*RoutineBatchSchedule, *pagination.Page[mobilerun.BatchScheduleSummary]]
+	wrap = func(page *pagination.Page[mobilerun.BatchScheduleSummary]) *ObjectPage[*RoutineBatchSchedule, *pagination.Page[mobilerun.BatchScheduleSummary]] {
+		result := &ObjectPage[*RoutineBatchSchedule, *pagination.Page[mobilerun.BatchScheduleSummary]]{Response: page}
+		for i := range page.Items {
+			info := &page.Items[i]
+			result.Items = append(result.Items, newRoutineBatchSchedule(m.c, m.flowID, objectID(info, "id")).withInfo(info, ""))
+		}
+		result.next = func() (*ObjectPage[*RoutineBatchSchedule, *pagination.Page[mobilerun.BatchScheduleSummary]], error) {
+			next, err := page.GetNextPage()
+			if err != nil || next == nil {
+				return nil, err
+			}
+			return wrap(next), nil
+		}
+		return result
+	}
+	pageOpts := append(append([]option.RequestOption{}, opts...), callerContext(ctx))
+	page, err := m.c.api.Routines.BatchSchedules.List(ctx, m.flowID, params, pageOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return wrap(page), nil
+}
+
+// ListAutoPaging iterates the RoutineBatchSchedule handles of every page.
+func (m *RoutineBatchScheduleManager) ListAutoPaging(ctx context.Context, params mobilerun.RoutineBatchScheduleListParams, opts ...option.RequestOption) *ObjectAutoPager[*RoutineBatchSchedule] {
+	page, err := m.List(ctx, params, opts...)
+	return newObjectAutoPager(page, err)
+}
+
+// FlowID returns the bound Routine ID.
+func (m *RoutineBatchScheduleManager) FlowID() string { return m.flowID }
+
 // FileObjectManager creates, fetches and lists FileObject handles.
 type FileObjectManager struct {
 	c *clientRef
@@ -3342,6 +3437,7 @@ type Device struct {
 	state           objectState
 	Actions         *DeviceActions
 	Apps            *DeviceApps
+	Elements        *DeviceElements
 	Esim            *DeviceEsim
 	Files           *DeviceFiles
 	Keyboard        *DeviceKeyboard
@@ -3364,6 +3460,7 @@ func newDevice(c *clientRef, id string) *Device {
 	o := &Device{c: c, id: id}
 	o.Actions = newDeviceActions(o)
 	o.Apps = newDeviceApps(o)
+	o.Elements = newDeviceElements(o)
 	o.Esim = newDeviceEsim(o)
 	o.Files = newDeviceFiles(o)
 	o.Keyboard = newDeviceKeyboard(o)
@@ -3850,6 +3947,27 @@ func (n *DeviceApps) RevokePermission(ctx context.Context, permission mobilerun.
 	o := n.o
 	params.DeviceID = o.id
 	return o.c.api.Devices.Apps.RevokePermission(ctx, permission, params, opts...)
+}
+
+// DeviceElements groups the elements methods of a Device.
+type DeviceElements struct {
+	o *Device
+}
+
+func newDeviceElements(o *Device) *DeviceElements {
+	n := &DeviceElements{o: o}
+
+	return n
+}
+
+func (n *DeviceElements) String() string { return objectString("DeviceElements", nil) }
+
+// Find elements in the main accessibility tree using literal AND criteria. Returns
+// pre-order matches and freshness metadata; optionally waits for at least one
+// match. Does not search the keyboard tree or prove occlusion.
+func (n *DeviceElements) Find(ctx context.Context, params mobilerun.DeviceElementFindParams, opts ...option.RequestOption) (*mobilerun.ElementFindResult, error) {
+	o := n.o
+	return o.c.api.Devices.Elements.Find(ctx, o.id, params, opts...)
 }
 
 // DeviceEsim groups the esim methods of a Device.
@@ -6476,22 +6594,24 @@ func (o *RoutineFile) Download(ctx context.Context, opts ...option.RequestOption
 type Routine struct {
 	c *clientRef
 
-	id            string
-	state         objectState
-	Runs          *RoutineRuns
-	Batches       *RoutineBatchManager
-	ScheduledRuns *RoutineScheduledRuns
-	State         *RoutineState
-	Actions       *RoutineActions
-	Delivery      *RoutineDelivery
-	Repairs       *RoutineRepairs
-	Document      *RoutineDocument
+	id             string
+	state          objectState
+	Runs           *RoutineRuns
+	Batches        *RoutineBatchManager
+	BatchSchedules *RoutineBatchScheduleManager
+	ScheduledRuns  *RoutineScheduledRuns
+	State          *RoutineState
+	Actions        *RoutineActions
+	Delivery       *RoutineDelivery
+	Repairs        *RoutineRepairs
+	Document       *RoutineDocument
 }
 
 func newRoutine(c *clientRef, id string) *Routine {
 	o := &Routine{c: c, id: id}
 	o.Runs = newRoutineRuns(o)
 	o.Batches = newRoutineBatchManager(o.c, o.id)
+	o.BatchSchedules = newRoutineBatchScheduleManager(o.c, o.id)
 	o.ScheduledRuns = newRoutineScheduledRuns(o)
 	o.State = newRoutineState(o)
 	o.Actions = newRoutineActions(o)
@@ -7188,6 +7308,140 @@ func (o *RoutineBatch) Items(ctx context.Context, params mobilerun.RoutineBatchL
 func (o *RoutineBatch) ItemsAutoPaging(ctx context.Context, params mobilerun.RoutineBatchListItemsParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.RoutineBatchListItemsResponse] {
 	params.FlowID = o.flowID
 	return o.c.api.Routines.Batches.ListItemsAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// RoutineBatchSchedule is a handle to one RoutineBatchSchedule.
+//
+// Field accessors read the last response (Info) without making a request.
+type RoutineBatchSchedule struct {
+	c           *clientRef
+	flowID      string
+	id          string
+	state       objectState
+	Occurrences *RoutineBatchScheduleOccurrences
+}
+
+func newRoutineBatchSchedule(c *clientRef, flowID string, id string) *RoutineBatchSchedule {
+	o := &RoutineBatchSchedule{c: c, flowID: flowID, id: id}
+	o.Occurrences = newRoutineBatchScheduleOccurrences(o)
+	return o
+}
+
+func (o *RoutineBatchSchedule) withInfo(info any, root string) *RoutineBatchSchedule {
+	o.state.setInfo(info, root)
+	return o
+}
+
+// ID returns the object ID.
+func (o *RoutineBatchSchedule) ID() string { return o.id }
+
+// Info returns the last response this handle saw, or nil for an unfetched handle.
+// Its dynamic type is the response type of the call that produced it.
+func (o *RoutineBatchSchedule) Info() any {
+	info, _ := o.state.snapshot()
+	return info
+}
+
+// InfoJSON returns the raw JSON of Info.
+func (o *RoutineBatchSchedule) InfoJSON() string { return rawJSON(o.Info()) }
+
+// String shows the class, ID and declared fields, never Info or the client.
+func (o *RoutineBatchSchedule) String() string {
+	if o.Info() == nil {
+		return objectString("RoutineBatchSchedule", &o.id)
+	}
+	return objectString("RoutineBatchSchedule", &o.id, "name", o.Name())
+}
+
+// Close disposes the object when this handle created it. Handles from Get, List,
+// FromID or other methods never dispose; a second Close is a no-op. opts apply to
+// the dispose request.
+func (o *RoutineBatchSchedule) Close(ctx context.Context, opts ...option.RequestOption) error {
+	if !o.state.takeOwnership() {
+		return nil
+	}
+	return nil
+}
+
+// Refresh fetches the object and updates Info.
+func (o *RoutineBatchSchedule) Refresh(ctx context.Context, opts ...option.RequestOption) (*mobilerun.RoutineBatchScheduleGetResponse, error) {
+	res, err := o.c.api.Routines.BatchSchedules.Get(ctx, o.id, mobilerun.RoutineBatchScheduleGetParams{FlowID: o.flowID}, opts...)
+	if err != nil {
+		return nil, err
+	}
+	o.state.setInfo(res, "data")
+	return res, nil
+}
+
+// Name reads name. It reads the last response without making a request.
+func (o *RoutineBatchSchedule) Name() string { return resultString(o.state.field("name")) }
+
+// FlowID returns the bound Routine ID.
+func (o *RoutineBatchSchedule) FlowID() string { return o.flowID }
+
+// Rule changes materialise independent occurrences for the next 30 days, up to 50.
+// Retained times keep their pause or skip choices. Suspension pauses firing
+// without changing occurrences. Occurrences are independent: after an outage or
+// resume, every occurrence within its starting deadline starts its own batch.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatchSchedule) Update(ctx context.Context, params mobilerun.RoutineBatchScheduleUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchScheduleUpdateResponse, error) {
+	params.FlowID = o.flowID
+	return o.c.api.Routines.BatchSchedules.Update(ctx, o.id, params, opts...)
+}
+
+// Stops future occurrences. Batches that already started keep running.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (o *RoutineBatchSchedule) Delete(ctx context.Context, opts ...option.RequestOption) error {
+	return o.c.api.Routines.BatchSchedules.Delete(ctx, o.id, mobilerun.RoutineBatchScheduleDeleteParams{FlowID: o.flowID}, opts...)
+}
+
+// RoutineBatchScheduleOccurrences groups the occurrences methods of a RoutineBatchSchedule.
+type RoutineBatchScheduleOccurrences struct {
+	o *RoutineBatchSchedule
+}
+
+func newRoutineBatchScheduleOccurrences(o *RoutineBatchSchedule) *RoutineBatchScheduleOccurrences {
+	n := &RoutineBatchScheduleOccurrences{o: o}
+
+	return n
+}
+
+func (n *RoutineBatchScheduleOccurrences) String() string {
+	return objectString("RoutineBatchScheduleOccurrences", nil)
+}
+
+// Only planned, paused or skipped occurrences within their starting deadline are
+// editable.
+//
+// The object layer sets scheduleId, flowId; values for them in params are
+// replaced.
+func (n *RoutineBatchScheduleOccurrences) Update(ctx context.Context, occurrenceID string, params mobilerun.RoutineBatchScheduleOccurrenceUpdateParams, opts ...option.RequestOption) (*mobilerun.RoutineBatchScheduleOccurrenceUpdateResponse, error) {
+	o := n.o
+	params.ScheduleID = o.id
+	params.FlowID = o.flowID
+	return o.c.api.Routines.BatchSchedules.Occurrences.Update(ctx, occurrenceID, params, opts...)
+}
+
+// Upcoming editable occurrences by default, ordered by nominal time. Use
+// status=all for history.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatchScheduleOccurrences) List(ctx context.Context, params mobilerun.RoutineBatchScheduleOccurrenceListParams, opts ...option.RequestOption) (*pagination.Page[mobilerun.BatchScheduleOccurrence], error) {
+	o := n.o
+	params.FlowID = o.flowID
+	return o.c.api.Routines.BatchSchedules.Occurrences.List(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
+}
+
+// Upcoming editable occurrences by default, ordered by nominal time. Use
+// status=all for history.
+//
+// The object layer sets flowId; values for it in params are replaced.
+func (n *RoutineBatchScheduleOccurrences) ListAutoPaging(ctx context.Context, params mobilerun.RoutineBatchScheduleOccurrenceListParams, opts ...option.RequestOption) *pagination.PageAutoPager[mobilerun.BatchScheduleOccurrence] {
+	o := n.o
+	params.FlowID = o.flowID
+	return o.c.api.Routines.BatchSchedules.Occurrences.ListAutoPaging(ctx, o.id, params, append(append([]option.RequestOption{}, opts...), callerContext(ctx))...)
 }
 
 // FileObject is a handle to one FileObject.
