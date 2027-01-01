@@ -1,5 +1,13 @@
 # Changelog
 
+## [6.8.3](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.8.2...v6.8.3) (2027-01-01)
+
+
+### Chores
+
+* **sdk:** regenerate from ce36a99 ([f781359](https://github.com/droidrun/mobilerun-sdk-go/commit/f781359f7653aaa4752a1a69586a9480419a5760))
+* **sdk:** regenerate from f09a75e ([52bb30d](https://github.com/droidrun/mobilerun-sdk-go/commit/52bb30d1edb6054151e0142af2e3e6f916d4454d))
+
 ## [6.8.2](https://github.com/droidrun/mobilerun-sdk-go/compare/v6.8.0...v6.8.2) (2026-12-22)
 
 
